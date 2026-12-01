@@ -87,6 +87,24 @@ services:
     networks:
       - evo_net
 
+  # ─────────────────────────────────────────────
+  #  STUN responder (mimics stun.pes6.es, UDP 3478/3479)
+  # ─────────────────────────────────────────────
+  evo-stun:
+    build:
+      context: ./evo-next/stun
+      dockerfile: Dockerfile
+    container_name: evo_stun
+    restart: unless-stopped
+    environment:
+      STUN_PUBLIC_IP: ${STUN_PUBLIC_IP:?set STUN_PUBLIC_IP}
+      STUN_PORTS: "3478,3479"
+    ports:
+      - "3478:3478/udp"
+      - "3479:3479/udp"
+    networks:
+      - evo_net
+
 # ─────────────────────────────────────────────
 #  Volumes and networks
 # ─────────────────────────────────────────────

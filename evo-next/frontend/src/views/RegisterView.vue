@@ -15,6 +15,7 @@ const serial = ref('')
 const email = ref('')
 const pending = ref(false)
 const error = ref('')
+const registeredPending = ref(false)
 
 function validate(): string {
   if (!/^[A-Za-z0-9_.-]{1,20}$/.test(name.value)) {
@@ -38,7 +39,9 @@ async function onSubmit(): Promise<void> {
   pending.value = true
   try {
     await auth.register(payload)
-    await router.push('/')
+    // A pending account has no session, so stay here and explain instead of bouncing to a guarded route.
+    if (auth.user) await router.push('/')
+    else registeredPending.value = true
   } catch (e) {
     error.value = e instanceof ApiError ? e.detail : 'Error inesperado'
   } finally {
@@ -49,7 +52,11 @@ async function onSubmit(): Promise<void> {
 
 <template>
   <p class="login-box-msg">Crea tu cuenta de evo-League</p>
-  <form novalidate @submit.prevent="onSubmit">
+  <div v-if="registeredPending" class="alert alert-success" role="status">
+    Cuenta creada. Queda pendiente de aprobacion por un administrador.
+    <RouterLink to="/login">Ir a iniciar sesión</RouterLink>
+  </div>
+  <form v-else novalidate @submit.prevent="onSubmit">
     <div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
     <div class="form-group">
       <input id="name" v-model="name" type="text" class="form-control" placeholder="Usuario" autocomplete="username" maxlength="20">

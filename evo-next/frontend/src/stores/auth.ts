@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError, apiGet, apiPost, setUnauthorizedHandler } from '@/api/client'
-import type { SessionUser } from '@/api/types'
+import type { RegisterResult, SessionUser } from '@/api/types'
 
 export interface RegisterPayload {
   name: string
@@ -35,9 +35,12 @@ export const useAuthStore = defineStore('auth', () => {
     loaded.value = true
   }
 
-  async function register(payload: RegisterPayload): Promise<void> {
-    user.value = await apiPost<SessionUser>('/api/auth/register', payload)
-    loaded.value = true
+  async function register(payload: RegisterPayload): Promise<RegisterResult> {
+    // The session cookie is only set for approved accounts, so /me (not the register
+    // response) decides whether user is populated; pending accounts stay null.
+    const result = await apiPost<RegisterResult>('/api/auth/register', payload)
+    await fetchMe()
+    return result
   }
 
   async function logout(): Promise<void> {

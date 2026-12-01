@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use evo_next::config::Config;
 use evo_next::db;
 use evo_next::routes::build_router;
@@ -27,10 +25,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     db::migrate(&pool).await?;
 
     let addr = config.bind_addr;
-    let app = build_router(AppState {
-        pool,
-        config: Arc::new(config),
-    });
+    evo_next::auth::spawn_session_cleanup(pool.clone());
+    let app = build_router(AppState::new(pool, config));
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("listening on {addr}");
     axum::serve(listener, app)

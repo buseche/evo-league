@@ -17,6 +17,12 @@ pub enum AppError {
     #[error("{0}")]
     Unprocessable(String),
     #[error("{0}")]
+    UnsupportedMediaType(String),
+    #[error("{0}")]
+    PayloadTooLarge(String),
+    #[error("{0}")]
+    TooManyRequests(String),
+    #[error("{0}")]
     Internal(String),
 }
 
@@ -29,6 +35,9 @@ impl AppError {
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Unprocessable(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::PayloadTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -99,6 +108,9 @@ mod tests {
             (AppError::NotFound("n".into()), 404),
             (AppError::Conflict("c".into()), 409),
             (AppError::Unprocessable("p".into()), 422),
+            (AppError::UnsupportedMediaType("m".into()), 415),
+            (AppError::PayloadTooLarge("l".into()), 413),
+            (AppError::TooManyRequests("t".into()), 429),
         ];
         for (err, code) in cases {
             let msg = err.to_string();

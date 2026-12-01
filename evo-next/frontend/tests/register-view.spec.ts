@@ -71,4 +71,30 @@ describe('RegisterView', () => {
     expect(body.email).toBeUndefined()
     expect(w.text()).toContain('El nombre ya existe')
   })
+
+  it('shows the pending-approval notice and does not redirect', async () => {
+    const w = await mountView()
+    const router = w.vm.$router
+    await fill(w, good)
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, data: { id: 2, name: 'ike', approved: false } }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ type: 'x', title: 'Unauthorized', status: 401 }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/problem+json' },
+        }),
+      )
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(w.text()).toContain(
+      'Cuenta creada. Queda pendiente de aprobacion por un administrador.',
+    )
+    expect(w.find('a[href="/login"]').exists()).toBe(true)
+    expect(router.currentRoute.value.path).toBe('/register')
+  })
 })

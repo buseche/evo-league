@@ -116,6 +116,8 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: mysql://evo_user:password@db:3306/evo
+      # Plain-HTTP local dev: browsers drop Secure cookies, so the session would never stick.
+      COOKIE_SECURE: "false"
     ports:
       - "8090:8090"
     depends_on:

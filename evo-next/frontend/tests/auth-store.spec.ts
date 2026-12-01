@@ -57,12 +57,50 @@ describe('auth store', () => {
     expect(s.user).toBeNull()
   })
 
-  it('register posts and stores the user', async () => {
-    const f = respond(200, { ok: true, data: user })
+  it('register of an approved account posts then loads the session user', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, data: { id: 1, name: 'ike', approved: true } }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, data: user }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+    vi.stubGlobal('fetch', f)
     const s = useAuthStore()
-    await s.register({ name: 'ike', password: 'secret123', serial: 'A'.repeat(20) })
+    const result = await s.register({ name: 'ike', password: 'secret123', serial: 'A'.repeat(20) })
     expect(f.mock.calls[0]?.[0]).toBe('/api/auth/register')
+    expect(f.mock.calls[1]?.[0]).toBe('/api/auth/me')
+    expect(result).toEqual({ id: 1, name: 'ike', approved: true })
     expect(s.user).toEqual(user)
+  })
+
+  it('register of a pending account resolves with approved:false and keeps user null', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, data: { id: 2, name: 'new', approved: false } }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ type: 'x', title: 'Unauthorized', status: 401 }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/problem+json' },
+        }),
+      )
+    vi.stubGlobal('fetch', f)
+    const s = useAuthStore()
+    const result = await s.register({ name: 'new', password: 'secret123', serial: 'A'.repeat(20) })
+    expect(result.approved).toBe(false)
+    expect(s.user).toBeNull()
   })
 
   it('logout clears the user', async () => {

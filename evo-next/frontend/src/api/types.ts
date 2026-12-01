@@ -16,3 +16,9 @@ export interface SessionUser {
   name: string
   isAdmin: boolean
 }
+
+export interface RegisterResult {
+  id: number
+  name: string
+  approved: boolean
+}

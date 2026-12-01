@@ -8,6 +8,7 @@ pub struct Config {
     pub static_dir: PathBuf,
     pub session_ttl_hours: u32,
     pub auto_approve: bool,
+    pub cookie_secure: bool,
     pub linker_interval_secs: u64,
 }
 
@@ -39,6 +40,7 @@ impl Config {
             static_dir: PathBuf::from(get("STATIC_DIR").unwrap_or_else(|| "./static".into())),
             session_ttl_hours: parse(&get, "SESSION_TTL_HOURS", "168")?,
             auto_approve: parse(&get, "AUTO_APPROVE", "true")?,
+            cookie_secure: parse(&get, "COOKIE_SECURE", "true")?,
             linker_interval_secs: parse(&get, "LINKER_INTERVAL_SECS", "60")?,
         })
     }
@@ -83,6 +85,7 @@ mod tests {
         assert_eq!(c.static_dir, PathBuf::from("./static"));
         assert_eq!(c.session_ttl_hours, 168);
         assert!(c.auto_approve);
+        assert!(c.cookie_secure);
         assert_eq!(c.linker_interval_secs, 60);
     }
 
@@ -107,6 +110,7 @@ mod tests {
             ("STATIC_DIR", "/srv/s"),
             ("SESSION_TTL_HOURS", "1"),
             ("AUTO_APPROVE", "false"),
+            ("COOKIE_SECURE", "false"),
             ("LINKER_INTERVAL_SECS", "5"),
         ]))
         .unwrap();
@@ -114,6 +118,7 @@ mod tests {
         assert_eq!(c.static_dir, PathBuf::from("/srv/s"));
         assert_eq!(c.session_ttl_hours, 1);
         assert!(!c.auto_approve);
+        assert!(!c.cookie_secure);
         assert_eq!(c.linker_interval_secs, 5);
     }
 

@@ -17,6 +17,7 @@ async fn api_not_found() -> Response {
 pub fn api_router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health))
+        .nest("/auth", crate::auth::router())
         .fallback(api_not_found)
 }
 

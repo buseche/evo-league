@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use evo_next::config::Config;
@@ -27,10 +25,7 @@ fn lazy_app(static_dir: &std::path::Path) -> axum::Router {
         .acquire_timeout(std::time::Duration::from_secs(1))
         .connect_lazy(url)
         .unwrap();
-    build_router(AppState {
-        pool,
-        config: Arc::new(config(static_dir, url)),
-    })
+    build_router(AppState::new(pool, config(static_dir, url)))
 }
 
 async fn body_string(res: axum::response::Response) -> String {
@@ -103,10 +98,7 @@ async fn health_ok_and_migration_applies_with_real_db() {
         .unwrap();
 
     let dir = tempfile::tempdir().unwrap();
-    let app = build_router(AppState {
-        pool,
-        config: Arc::new(config(dir.path(), &url)),
-    });
+    let app = build_router(AppState::new(pool, config(dir.path(), &url)));
     let res = app.oneshot(get("/api/health")).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     let v: serde_json::Value = serde_json::from_str(&body_string(res).await).unwrap();

@@ -55,6 +55,8 @@ pub struct MatchSeed<'a> {
     pub score: (i32, i32),
     pub hashes: (&'a str, &'a str),
     pub teams: (i32, i32),
+    /// Players on both sides combined, as Sixserver stores it (2 = a 1v1).
+    pub participants: i32,
 }
 
 impl Default for MatchSeed<'_> {
@@ -66,6 +68,7 @@ impl Default for MatchSeed<'_> {
             score: (1, 0),
             hashes: ("", ""),
             teams: (-1, -1),
+            participants: 2,
         }
     }
 }
@@ -73,7 +76,8 @@ impl Default for MatchSeed<'_> {
 pub async fn insert_match(pool: &MySqlPool, m: &MatchSeed<'_>) -> i64 {
     let res = sqlx::query(
         "INSERT INTO six_matches (score_home, score_away, hashHome, hashAway, team_id_home, \
-         team_id_away, lobbyName, minutes, played_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, FROM_UNIXTIME(?))",
+         team_id_away, lobbyName, minutes, numParticipants, played_on) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, FROM_UNIXTIME(?))",
     )
     .bind(m.score.0)
     .bind(m.score.1)
@@ -83,6 +87,7 @@ pub async fn insert_match(pool: &MySqlPool, m: &MatchSeed<'_>) -> i64 {
     .bind(m.teams.1)
     .bind(m.lobby)
     .bind(m.minutes)
+    .bind(m.participants)
     .bind(m.played_at)
     .execute(pool)
     .await
@@ -129,4 +134,21 @@ pub async fn map_team(pool: &MySqlPool, patch_id: i64, six_team_id: i32, ladder_
         .execute(pool)
         .await
         .unwrap();
+}
+
+/// Approved player straight into weblm_players (skips bcrypt); cannot log in.
+pub async fn approved_player(pool: &MySqlPool, name: &str) -> i32 {
+    insert_player(pool, name, "yes").await
+}
+
+pub async fn insert_player(pool: &MySqlPool, name: &str, approved: &str) -> i32 {
+    let res = sqlx::query(
+        "INSERT INTO weblm_players (name, pwd, approved) VALUES (?, REPEAT('x', 60), ?)",
+    )
+    .bind(name)
+    .bind(approved)
+    .execute(pool)
+    .await
+    .unwrap();
+    res.last_insert_id() as i32
 }

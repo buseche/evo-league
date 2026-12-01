@@ -28,3 +28,33 @@ export function jsonResponse(data: unknown, status = 200): Response {
     headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
   })
 }
+
+import type { StandingRow, TournamentDetail, TournamentMatch } from '@/api/types'
+
+export function tMatch(id: number, over: Partial<TournamentMatch> = {}): TournamentMatch {
+  return {
+    id, stage: 'group', groupLabel: 'A', round: 1, slot: 1, homeEntryId: 1, awayEntryId: 2,
+    homeScore: null, awayScore: null, winnerEntryId: null, status: 'pending', source: null, playedAt: null,
+    ...over,
+  }
+}
+
+export function standing(entryId: number, position: number, over: Partial<StandingRow> = {}): StandingRow {
+  return { entryId, played: 1, won: 1, drawn: 0, lost: 0, gf: 2, ga: 1, gd: 1, points: 3, position, ...over }
+}
+
+export function detailFixture(over: Partial<TournamentDetail> = {}): TournamentDetail {
+  return {
+    tournament: { id: 7, name: 'Copa Evo', status: 'knockout', numGroups: 1, qualifiersPerGroup: 2, groupLegs: 1, startsAt: null, entryCount: 4 },
+    entries: [1, 2, 3, 4].map((i) => ({ id: i, playerId: 100 + i, playerName: `P${i}`, groupLabel: 'A', seed: i })),
+    matches: [
+      tMatch(1, { homeScore: 2, awayScore: 1, winnerEntryId: 1, status: 'played', source: 'auto' }),
+      tMatch(2, { homeEntryId: 3, awayEntryId: 4, slot: 2 }),
+      tMatch(3, { stage: 'knockout', groupLabel: null, round: 1, homeEntryId: 1, awayEntryId: 3, homeScore: 1, awayScore: 0, winnerEntryId: 1, status: 'played' }),
+      tMatch(4, { stage: 'knockout', groupLabel: null, round: 2, homeEntryId: 1, awayEntryId: null }),
+    ],
+    standings: { A: [standing(1, 1), standing(2, 2), standing(3, 3, { points: 0 }), standing(4, 4, { points: 0 })] },
+    champion: null,
+    ...over,
+  }
+}

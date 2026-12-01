@@ -67,3 +67,88 @@ export interface PlayerSummary {
   goalsFor: number
   goalsAgainst: number
 }
+
+export type TournamentStatus = 'draft' | 'groups' | 'knockout' | 'finished'
+
+export interface TournamentSummary {
+  id: number
+  name: string
+  status: TournamentStatus
+  numGroups: number
+  qualifiersPerGroup: number
+  groupLegs: 1 | 2
+  startsAt: string | null
+  entryCount: number
+}
+
+export interface TournamentEntry {
+  id: number
+  playerId: number
+  playerName: string
+  groupLabel: string | null
+  seed: number | null
+}
+
+export interface TournamentMatch {
+  id: number
+  stage: 'group' | 'knockout'
+  groupLabel: string | null
+  round: number
+  slot: number
+  homeEntryId: number | null
+  awayEntryId: number | null
+  homeScore: number | null
+  awayScore: number | null
+  winnerEntryId: number | null
+  status: 'pending' | 'played'
+  source: 'auto' | 'manual' | null
+  playedAt: string | null
+}
+
+export interface StandingRow {
+  entryId: number
+  played: number
+  won: number
+  drawn: number
+  lost: number
+  gf: number
+  ga: number
+  gd: number
+  points: number
+  position: number
+}
+
+export interface TournamentDetail {
+  tournament: TournamentSummary
+  entries: TournamentEntry[]
+  matches: TournamentMatch[]
+  standings: Record<string, StandingRow[]>
+  champion: number | null
+}
+
+export interface MyTournament {
+  id: number
+  name: string
+  status: TournamentStatus
+  groupLabel: string | null
+  myEntryId: number
+}
+
+export interface AdminPlayer {
+  id: number
+  name: string
+}
+
+export interface NewTournament {
+  name: string
+  numGroups: number
+  qualifiersPerGroup: number
+  groupLegs: 1 | 2
+  startsAt?: string
+}
+
+export interface ScorePayload {
+  homeScore: number
+  awayScore: number
+  penaltiesWinner?: 'home' | 'away'
+}

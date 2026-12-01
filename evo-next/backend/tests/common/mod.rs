@@ -13,6 +13,8 @@ use sqlx::MySqlPool;
 use tower::ServiceExt;
 
 pub mod seed;
+pub mod sixgame;
+pub mod tourney;
 
 pub const SERIAL: &str = "ABCD-EFGH-IJKL-MNOP-QRST";
 

@@ -7,3 +7,4 @@ pub mod json;
 pub mod players;
 pub mod routes;
 pub mod state;
+pub mod tournaments;

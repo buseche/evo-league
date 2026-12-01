@@ -22,6 +22,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/tournaments', name: 'tournaments', component: () => import('@/views/TournamentListView.vue'), meta: { layout: 'admin', requiresAuth: true, title: 'Torneos' } },
       { path: '/tournaments/:id', name: 'tournament', component: () => import('@/views/TournamentDetailView.vue'), meta: { layout: 'admin', requiresAuth: true, title: 'Torneo' } },
       { path: '/admin/tournaments', name: 'admin-tournaments', component: () => import('@/views/AdminTournamentsView.vue'), meta: { layout: 'admin', requiresAuth: true, requiresAdmin: true, title: 'Administrar torneos' } },
+      { path: '/admin/tournaments/:id', name: 'admin-tournament', component: () => import('@/views/AdminTournamentManageView.vue'), meta: { layout: 'admin', requiresAuth: true, requiresAdmin: true, title: 'Gestionar torneo' } },
       { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { layout: 'admin', title: 'No encontrado' } },
     ],
   })

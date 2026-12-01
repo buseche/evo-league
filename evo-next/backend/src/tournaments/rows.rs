@@ -1,0 +1,85 @@
+//! Row shapes read from the evo_tournament* tables. Numeric columns are CAST to SIGNED and enums
+//! to CHAR in the queries so every column decodes as i64/String regardless of its MySQL type.
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct TournamentRow {
+    pub id: i64,
+    pub name: String,
+    pub status: String,
+    pub num_groups: i64,
+    pub qualifiers_per_group: i64,
+    pub group_legs: i64,
+    pub starts_at: Option<String>,
+    pub entry_count: i64,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct EntryRow {
+    pub id: i64,
+    pub player_id: i64,
+    pub player_name: String,
+    pub group_label: Option<String>,
+    pub seed: Option<i64>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct MatchRow {
+    pub id: i64,
+    pub stage: String,
+    pub group_label: String,
+    pub round: i64,
+    pub slot: i64,
+    pub home_entry_id: Option<i64>,
+    pub away_entry_id: Option<i64>,
+    pub home_score: Option<i64>,
+    pub away_score: Option<i64>,
+    pub winner_entry_id: Option<i64>,
+    pub status: String,
+    pub source: Option<String>,
+    pub played_at: Option<String>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct MyTournamentRow {
+    pub id: i64,
+    pub name: String,
+    pub status: String,
+    pub group_label: Option<String>,
+    pub my_entry_id: i64,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PlayerHit {
+    pub id: i64,
+    pub name: String,
+}
+
+/// Persisted lifecycle of a tournament; mirrors the `status` ENUM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Draft,
+    Groups,
+    Knockout,
+    Finished,
+}
+
+impl Status {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "draft" => Some(Self::Draft),
+            "groups" => Some(Self::Groups),
+            "knockout" => Some(Self::Knockout),
+            "finished" => Some(Self::Finished),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Groups => "groups",
+            Self::Knockout => "knockout",
+            Self::Finished => "finished",
+        }
+    }
+}

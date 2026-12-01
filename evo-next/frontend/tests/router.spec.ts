@@ -48,6 +48,19 @@ describe('router guards', () => {
     expect(router.currentRoute.value.path).toBe('/admin/tournaments')
   })
 
+  it('guards /admin/tournaments/:id for non-admins and allows admins', async () => {
+    let router = setup({ id: 1, name: 'a', isAdmin: false })
+    await router.push('/admin/tournaments/5')
+    expect(router.currentRoute.value.path).toBe('/')
+    router = setup({ id: 1, name: 'a', isAdmin: true })
+    await router.push('/admin/tournaments/5')
+    expect(router.currentRoute.value.name).toBe('admin-tournament')
+    expect(router.currentRoute.value.params.id).toBe('5')
+    router = setup(null)
+    await router.push('/admin/tournaments/5')
+    expect(router.currentRoute.value.path).toBe('/login')
+  })
+
   it('fetches the session only once', async () => {
     setActivePinia(createPinia())
     const auth = useAuthStore()

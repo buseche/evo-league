@@ -4,15 +4,23 @@ import { storeToRefs } from 'pinia'
 import EmptyState from '@/components/EmptyState.vue'
 import MatchTable from '@/components/MatchTable.vue'
 import StatBox from '@/components/StatBox.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
 import { usePlayerStore } from '@/stores/player'
+import { useTournamentsStore } from '@/stores/tournaments'
 import { formatSigned, signedClass } from '@/utils/format'
 
 const store = usePlayerStore()
 const { profiles, summary, matches, loading, error } = storeToRefs(store)
 
+const tournaments = useTournamentsStore()
+const { myTournaments } = storeToRefs(tournaments)
+
 const goalDiff = computed(() => (summary.value ? summary.value.goalsFor - summary.value.goalsAgainst : 0))
 
-onMounted(() => store.loadDashboard())
+onMounted(() => {
+  void store.loadDashboard()
+  void tournaments.loadMine()
+})
 </script>
 
 <template>
@@ -61,6 +69,22 @@ onMounted(() => store.loadDashboard())
           </table>
         </div>
         <EmptyState v-else-if="!loading" icon="fa-user" message="Todavía no tienes perfiles de jugador." />
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Mis torneos</h3>
+        <div class="card-tools"><RouterLink to="/tournaments" class="btn btn-tool">Ver todos</RouterLink></div>
+      </div>
+      <div class="card-body p-0" data-test="my-tournaments">
+        <ul v-if="myTournaments.length" class="list-group list-group-flush">
+          <li v-for="t in myTournaments" :key="t.id" class="list-group-item d-flex justify-content-between" data-test="my-tournament">
+            <RouterLink :to="`/tournaments/${t.id}`">{{ t.name }}<span v-if="t.groupLabel" class="text-muted"> - Grupo {{ t.groupLabel }}</span></RouterLink>
+            <StatusBadge :status="t.status" />
+          </li>
+        </ul>
+        <EmptyState v-else-if="!loading" icon="fa-trophy" message="No participas en ningún torneo." />
       </div>
     </div>
 

@@ -58,3 +58,5 @@ export function detailFixture(over: Partial<TournamentDetail> = {}): TournamentD
     ...over,
   }
 }
+
+export const serverStatusFixture = { onlineUsers: 12, maintenance: false, season: 3 }

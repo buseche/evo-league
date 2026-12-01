@@ -6,11 +6,14 @@ import MatchTable from '@/components/MatchTable.vue'
 import StatBox from '@/components/StatBox.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { usePlayerStore } from '@/stores/player'
+import { useServerStatusStore } from '@/stores/serverStatus'
 import { useTournamentsStore } from '@/stores/tournaments'
 import { formatSigned, signedClass } from '@/utils/format'
 
 const store = usePlayerStore()
 const { profiles, summary, matches, loading, error } = storeToRefs(store)
+
+const { status: serverStatus } = storeToRefs(useServerStatusStore())
 
 const tournaments = useTournamentsStore()
 const { myTournaments } = storeToRefs(tournaments)
@@ -33,21 +36,32 @@ onMounted(() => {
     </div>
     <div v-if="loading" class="text-center py-3"><i class="fas fa-spinner fa-spin" /> Cargando...</div>
 
-    <div v-if="summary" class="row">
-      <StatBox label="Jugados" :value="summary.played" icon="fa-futbol" color="bg-info" />
-      <StatBox label="Ganados" :value="summary.won" icon="fa-trophy" color="bg-success" />
-      <StatBox label="Empatados" :value="summary.drawn" icon="fa-equals" color="bg-warning" />
-      <StatBox label="Perdidos" :value="summary.lost" icon="fa-times" color="bg-danger" />
-      <StatBox label="Goles (GF-GC)" :value="`${summary.goalsFor}-${summary.goalsAgainst}`" icon="fa-bullseye" color="bg-primary" />
-      <div class="col-6 col-md-4 col-lg-2">
-        <div class="info-box">
-          <span class="info-box-icon bg-secondary"><i class="fas fa-balance-scale" /></span>
-          <div class="info-box-content">
-            <span class="info-box-text">Dif. de goles</span>
-            <span class="info-box-number" :class="signedClass(goalDiff)" data-test="goal-diff">{{ formatSigned(goalDiff) }}</span>
+    <div v-if="summary || serverStatus" class="row">
+      <template v-if="summary">
+        <StatBox label="Jugados" :value="summary.played" icon="fa-futbol" color="bg-info" />
+        <StatBox label="Ganados" :value="summary.won" icon="fa-trophy" color="bg-success" />
+        <StatBox label="Empatados" :value="summary.drawn" icon="fa-equals" color="bg-warning" />
+        <StatBox label="Perdidos" :value="summary.lost" icon="fa-times" color="bg-danger" />
+        <StatBox label="Goles (GF-GC)" :value="`${summary.goalsFor}-${summary.goalsAgainst}`" icon="fa-bullseye" color="bg-primary" />
+        <div class="col-6 col-md-4 col-lg-2">
+          <div class="info-box">
+            <span class="info-box-icon bg-secondary"><i class="fas fa-balance-scale" /></span>
+            <div class="info-box-content">
+              <span class="info-box-text">Dif. de goles</span>
+              <span class="info-box-number" :class="signedClass(goalDiff)" data-test="goal-diff">{{ formatSigned(goalDiff) }}</span>
+            </div>
           </div>
         </div>
-      </div>
+      </template>
+      <StatBox
+        v-if="serverStatus"
+        label="Jugadores online"
+        :value="serverStatus.onlineUsers"
+        icon="fa-users"
+        color="bg-teal"
+        title="Dato aproximado: el servidor lo actualiza cada ~60 s"
+        data-test="online-stat"
+      />
     </div>
 
     <div class="card">

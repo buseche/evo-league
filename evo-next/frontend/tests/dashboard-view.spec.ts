@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import DashboardView from '@/views/DashboardView.vue'
-import { jsonResponse, match } from './fixtures'
+import { useServerStatusStore } from '@/stores/serverStatus'
+import { jsonResponse, match, serverStatusFixture } from './fixtures'
 
 const profiles = [{ id: 1, name: 'ike', rating: 1500, points: 10, rank: 3, disconnects: 0, secondsPlayed: 60 }]
 const summary = { played: 14, won: 8, drawn: 2, lost: 4, goalsFor: 20, goalsAgainst: 11 }
@@ -57,6 +58,20 @@ describe('DashboardView', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]?.text()).toContain('Copa Evo')
     expect(rows[0]?.text()).toContain('Grupo B')
+  })
+
+  it('shows the online players info-box from the shared store without fetching it', async () => {
+    const f = mockApi()
+    const w = mountView()
+    await flushPromises()
+    expect(w.find('[data-test="online-stat"]').exists()).toBe(false)
+    useServerStatusStore().status = serverStatusFixture
+    await flushPromises()
+    const box = w.find('[data-test="online-stat"]')
+    expect(box.text()).toContain('Jugadores online')
+    expect(box.text()).toContain('12')
+    expect(box.attributes('title')).toContain('aproximado')
+    expect(f.mock.calls.some((c) => String(c[0]).includes('/server/status'))).toBe(false)
   })
 
   it('shows empty states without data', async () => {

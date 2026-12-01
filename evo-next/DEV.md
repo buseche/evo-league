@@ -34,6 +34,11 @@ password, which is why the dev admin is `devadmin`.
    The pending fixture between those two players becomes `played` with source `auto`.
    Knockout fixtures ignore draws, as the linker does in production.
 
+Simulate the online-players counter that Sixserver normally writes every 60s:
+```bash
+./evo-next/dev.sh set-online 12
+```
+
 Other commands: `status`, `logs [backend|frontend|db]`, `down [--keep-db]`, `reset`.
 State (pids, logs) lives in `evo-next/.dev/` (git-ignored).
 

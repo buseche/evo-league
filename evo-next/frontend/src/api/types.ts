@@ -201,3 +201,9 @@ export interface PatchImportParams {
   name: string
   sixPatchHash?: string
 }
+
+export interface ServerStatus {
+  onlineUsers: number
+  maintenance: boolean
+  season: number
+}

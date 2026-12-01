@@ -1,13 +1,21 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { usePushMenu } from '@/composables/usePushMenu'
+import { usePolling } from '@/composables/usePolling'
+import { useServerStatusStore } from '@/stores/serverStatus'
+import OnlineBadge from '@/components/OnlineBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const { toggle, closeOverlay } = usePushMenu()
+
+const serverStatus = useServerStatusStore()
+// The layout owns the only poller; views just read the shared store.
+const poller = usePolling(() => serverStatus.fetchStatus())
+onMounted(poller.start)
 
 const title = computed(() => route.meta.title ?? '')
 
@@ -27,7 +35,8 @@ async function onLogout(): Promise<void> {
           </button>
         </li>
       </ul>
-      <ul class="navbar-nav ml-auto">
+      <ul class="navbar-nav ml-auto align-items-center">
+        <li class="nav-item"><OnlineBadge /></li>
         <li class="nav-item dropdown">
           <details class="user-menu">
             <summary class="nav-link">

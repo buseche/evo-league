@@ -30,6 +30,7 @@ Commands:
   up                          Start DB, backend, seed, frontend (idempotent)
   seed                        Register dev players via the API and load SQL seed (backend must be up)
   sim-match <A> <B> <sa> <sb> Insert a finished 1v1 six match now (A home, B away) for the linker
+  set-online <n>              Set the online-players counter (six_stats.onlineUsers) as Sixserver would
   tournament-demo             Create "Demo Cup" (2 groups, 2 qualifiers, 1 leg) with the 8 players and draw it
   status                      Show what is running and the URLs
   logs [backend|frontend|db]  Tail a log (default: backend)
@@ -254,6 +255,19 @@ cmd_sim_match() {
   echo "inserted six match id $id: $a $sa - $sb $b (linker runs every ${LINKER_SECS}s)"
 }
 
+cmd_set_online() {
+  [[ $# -eq 1 ]] || die "usage: set-online <n>"
+  need docker
+  local n="$1"
+  [[ "$n" =~ ^[0-9]{1,9}$ ]] || die "n must be a non-negative integer (max 9 digits)"
+  container_running || die "db container is not running (run: $(basename "$0") up)"
+  # six_stats is a single-row table; insert the row if a fresh DB has none.
+  db_exec "$DB_NAME" -e "UPDATE six_stats SET onlineUsers=$n; \
+    INSERT INTO six_stats (onlineUsers, maintenance, season, debugMode) \
+    SELECT $n, 0, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM six_stats)"
+  echo "onlineUsers set to $(db_exec -N "$DB_NAME" -e 'SELECT onlineUsers FROM six_stats LIMIT 1') (the UI picks it up on its next poll)"
+}
+
 cmd_tournament_demo() {
   need curl jq docker
   backend_healthy || die "backend is not healthy at $API (run: $(basename "$0") up)"
@@ -336,6 +350,7 @@ main() {
     up) cmd_up ;;
     seed) cmd_seed ;;
     sim-match) cmd_sim_match "$@" ;;
+    set-online) cmd_set_online "$@" ;;
     tournament-demo) cmd_tournament_demo ;;
     status) cmd_status ;;
     logs) cmd_logs "$@" ;;

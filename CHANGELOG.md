@@ -11,6 +11,30 @@ conservan su historial original en `git log`; solo se listan aqui los cambios qu
 
 ## [Unreleased]
 
+Nota: como el tag `v0.1.0` aun no se ha creado, los mantenedores pueden incorporar esta seccion
+a `0.1.0` antes de etiquetar.
+
+### Added
+
+- Roles y permisos en `evo-next`. Ocho permisos (`tournaments.manage`, `patches.manage`,
+  `lobbies.manage`, `server.restart`, `branding.manage`, `players.approve`, `players.ban`,
+  `roles.manage`) y tres roles fijos definidos en codigo: `admin` (todos los permisos),
+  `moderator` (`players.approve`, `players.ban`) y `organizer` (`tournaments.manage`,
+  `patches.manage`). Las asignaciones se guardan en `evo_user_roles` (migracion
+  `0006_evo_roles.sql`) y un administrador las gestiona en la pantalla `/admin/roles`; nadie puede
+  cambiar sus propios roles ni quitar al ultimo administrador.
+- Las banderas legacy de `weblm_admin` se respetan en solo lectura: `admin_full = 'yes'`
+  equivale al rol `admin`, `mod_full = 'yes'` al rol `moderator` y `admin_ban = 'yes'` concede
+  solo `players.ban` (no es un rol).
+- Gestion de miembros en `/admin/members` (`/api/admin/members`). Estados: pendiente, activo,
+  baneado y rechazado. Acciones: aprobar, rechazar con motivo, banear (motivo, duracion
+  opcional en dias y enlace opcional al foro), desbanear, advertir e historial de sanciones.
+- Registro de auditoria (`evo_audit_log`) y pantalla `/admin/audit` (`GET /api/admin/audit`)
+  con asignaciones de roles, acciones sobre miembros, expiraciones de baneo y reinicios del
+  servidor de juego.
+- Tarea automatica de expiracion de baneos y advertencias temporales, configurable con
+  `BAN_EXPIRY_INTERVAL_SECS` (300 s por defecto; `0` la desactiva).
+
 ### Changed
 
 - `docker-compose.vps.yaml` es independiente de la ruta del clon: todos los contextos de
@@ -45,6 +69,13 @@ conservan su historial original en `git log`; solo se listan aqui los cambios qu
 - Documentacion de despliegue, configuracion, operacion y resolucion de problemas actualizada
   al flujo `.env`, con notas para actualizar un despliegue existente (base y usuario `pes6`,
   volumen previo, `COMPOSE_PROJECT_NAME`).
+- Todos los endpoints `/api/admin/*` exigen su permiso especifico en lugar de una unica
+  comprobacion de administrador; sin el permiso responden 403 `missing permission <clave>`.
+  `GET /api/auth/me` y el login devuelven `roles` y `permissions`.
+- Mensajes del login segun el motivo: `account is banned`, `registration rejected: <motivo>`
+  (o `registration rejected` sin motivo) y `account pending approval`.
+- El menu lateral muestra cada entrada de administracion segun el permiso; la entrada
+  "Administracion" pasa a llamarse "Gestionar torneos".
 
 ### Fixed
 
@@ -53,6 +84,8 @@ conservan su historial original en `git log`; solo se listan aqui los cambios qu
   (cargado con `auto_prepend_file`) lo define sin tocar el sitio. El daemon cron tampoco
   heredaba el entorno del contenedor; el entrypoint lo vuelca a un archivo que carga el
   crontab (`BASH_ENV`).
+- Los baneos temporales del sistema legacy nunca vencian en Docker porque `cron/runDaily.php`
+  no esta en `docker/crontab`; ahora los cierra la tarea de expiracion de `evo-next`.
 
 ### Security
 
@@ -65,6 +98,13 @@ conservan su historial original en `git log`; solo se listan aqui los cambios qu
   sin publicarse.
 - Sixserver no escribe los valores sobrescritos desde el entorno de vuelta a su YAML ni los
   registra (solo los nombres de las claves).
+- Un baneo pone `approved = 'no'` en `weblm_players`, que es lo que Sixserver comprueba al
+  iniciar sesion, y borra las sesiones web del jugador.
+- Un moderador no puede actuar sobre un miembro con permisos que el no tiene (por ejemplo un
+  administrador) ni sobre si mismo.
+- Los motivos y el enlace del foro (que se guardan en tablas legacy) rechazan caracteres de
+  4 bytes (por ejemplo emojis), porque esas tablas son `utf8` de 3 bytes
+  y la insercion fallaria con un 500.
 
 ## [0.1.0] - 2026-12-01
 

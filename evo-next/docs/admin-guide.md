@@ -1,13 +1,172 @@
 # Guia del administrador
 
-Para ver el menu de administracion la cuenta necesita una fila en `weblm_admin` con
-`admin_full = 'yes'` (ver [deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador)).
-Las pantallas estan en `/admin/tournaments`, `/admin/patches`, `/admin/lobbies` y
-`/admin/branding`. Un usuario sin rol recibe 403 "administrator access required" en la API.
+Lo que cada cuenta ve en el menu de administracion y lo que la API le deja hacer depende de sus
+**permisos**, que salen de sus **roles** (ver [Roles y permisos](#roles-y-permisos)). Las
+pantallas estan en `/admin/tournaments`, `/admin/patches`, `/admin/lobbies`, `/admin/branding`,
+`/admin/members`, `/admin/roles` y `/admin/audit`. Una cuenta sin el permiso necesario recibe 403
+`missing permission <clave>` en la API y la SPA la devuelve a `/`. La primera cuenta
+administradora se crea segun [deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador).
+
+## Roles y permisos
+
+Los roles estan definidos en el codigo del backend (`evo-next/backend/src/auth/roles.rs`): son
+tres, fijos, y no se pueden crear ni editar desde la web. Cada rol concede un conjunto fijo de
+permisos; los permisos efectivos de una cuenta son la union de los de todos sus roles mas lo que
+concedan las banderas legacy.
+
+| Permiso | Administrador (`admin`) | Moderador (`moderator`) | Organizador de torneos (`organizer`) |
+|---|---|---|---|
+| `tournaments.manage` | si | no | si |
+| `patches.manage` | si | no | si |
+| `lobbies.manage` | si | no | no |
+| `server.restart` | si | no | no |
+| `branding.manage` | si | no | no |
+| `players.approve` | si | si | no |
+| `players.ban` | si | si | no |
+| `roles.manage` | si | no | no |
+
+Que habilita cada permiso en la interfaz (entradas del menu lateral):
+
+| Permiso | Habilita |
+|---|---|
+| `tournaments.manage` | Gestionar torneos (`/admin/tournaments`, crear y gestionar torneos) |
+| `patches.manage` | Parches (`/admin/patches`) |
+| `lobbies.manage` | Lobbies (`/admin/lobbies`: crear, editar, reordenar, borrar, importar, aplicar) |
+| `server.restart` | Boton de reinicio del servidor de juego dentro de Lobbies (`POST /api/admin/server/restart`); `lobbies.manage` por si solo no lo permite |
+| `branding.manage` | Marca (`/admin/branding`) |
+| `players.approve` | Miembros: pestanas con pendientes, aprobar y rechazar; insignia con el numero de pendientes en el menu |
+| `players.ban` | Miembros: banear, desbanear, advertir e Historial de cada miembro |
+| `roles.manage` | Roles (`/admin/roles`) y Auditoria (`/admin/audit`) |
+
+La entrada Miembros aparece con `players.approve` **o** `players.ban`; cada boton exige su propio
+permiso. Un moderador con solo `players.ban` (por la bandera legacy) ve la lista pero no los botones
+de aprobar y rechazar.
+
+### Asignar roles
+
+1. Entra con una cuenta con `roles.manage` (rol `admin`) y abre Roles (`/admin/roles`). La tabla
+   "Permisos por rol" resume la matriz anterior.
+2. "Asignacion de roles" lista las cuentas que ya tienen algun rol o bandera legacy. Para dar un
+   rol a alguien sin ninguno, buscalo por nombre (la busqueda solo encuentra cuentas aprobadas).
+3. Marca los roles de la fila y pulsa "Guardar". Se reemplaza el conjunto de roles de esa cuenta
+   (quitar todos los roles es valido) y queda una entrada `role.assign` en la auditoria.
+4. La persona afectada debe cerrar sesion y volver a entrar para que su menu cambie en la SPA
+   (No verificado si el menu se actualiza sin recargar; el servidor aplica los permisos nuevos
+   en la siguiente peticion porque los resuelve en cada una).
+
+Restricciones:
+
+- Un administrador **no puede cambiar sus propios roles** (409 `cannot change your own roles`;
+  la fila propia aparece bloqueada).
+- No se puede quitar el rol `admin` al **ultimo administrador** (409 `cannot remove the last
+  administrator`). El recuento incluye solo cuentas aprobadas y cuenta tambien a quienes son
+  administradores por la bandera legacy.
+- Las claves de rol desconocidas se rechazan con 422 `unknown role key`.
+
+### Banderas legacy de `weblm_admin`
+
+La tabla legacy `weblm_admin` se lee en cada peticion y **no se modifica desde la web**:
+
+| Bandera (`= 'yes'`) | Efecto en evo-next |
+|---|---|
+| `admin_full` | Equivale al rol `admin` |
+| `mod_full` | Equivale al rol `moderator` |
+| `admin_ban` | Concede solo el permiso `players.ban`; no es un rol |
+
+En la pantalla Roles aparecen como etiquetas grises ("implicitos") junto a los roles asignados y
+no se pueden quitar desde ahi: para retirarlas hay que editar `weblm_admin` en la base de datos.
+
+## Miembros
+
+Menu Miembros (`/admin/members`, API `/api/admin/members`). Se necesita `players.approve` o
+`players.ban` para ver la lista y los contadores; cada accion exige el suyo.
+
+### Estados
+
+El estado de un miembro se calcula (no se guarda) con esta prioridad:
+
+| Estado | Definicion |
+|---|---|
+| Baneado | Tiene una fila **activa** de tipo `B` en `weblm_playerstatus` (`active = 'Y'`) que no ha vencido (`expireDate = 0` o futura) |
+| Rechazado | No esta baneado y `weblm_players.rejected = 1` |
+| Pendiente | No esta baneado ni rechazado y `approved` no es `'yes'` |
+| Activo | El resto (`approved = 'yes'`) |
+
+Un baneo vigente gana sobre un rechazo, y un rechazo gana sobre pendiente. La lista admite filtro
+por estado (pendientes, activos, baneados, rechazados, todos), busqueda por nombre y paginacion
+("Cargar mas").
+
+### Flujo de aprobacion
+
+1. Con `AUTO_APPROVE=false` las cuentas nuevas quedan pendientes (ver
+   [configuration.md](configuration.md)). Con el valor por defecto (`true`) no pasan por aqui.
+2. **Aprobar** deja `approved = 'yes'`, `rejected = 0` y borra el motivo de rechazo. Tambien
+   sirve para reabrir una cuenta rechazada. Aprobar a un miembro baneado da 409 `member is
+   banned`.
+3. **Rechazar** solo es posible sobre un miembro pendiente (409 `member is not pending`) y exige un
+   motivo de 1 a 50 caracteres. El miembro ve ese motivo al intentar entrar (`registration
+   rejected: <motivo>`).
+
+### Banear, desbanear y advertir
+
+- **Banear** (solo desde la pestana o fila de un miembro activo en la interfaz): motivo de 1 a 100
+  caracteres, duracion opcional en dias (entero de 1 a 3650; sin duracion el baneo es
+  permanente) y enlace opcional al foro (URL `http://` o `https://` de hasta 200 caracteres).
+  El servidor inserta una fila `B` activa en `weblm_playerstatus`, pone `approved = 'no'`
+  en `weblm_players` (porque eso es lo que Sixserver comprueba al iniciar sesion) y **borra
+  las sesiones web** del jugador, que queda desconectado de la web de inmediato. Si un intento
+  anterior se interrumpio a medias (ban registrado pero `approved` aun en `'yes'`), repetir la accion lo
+  completa.
+- **Desbanear** cierra todas las filas `B` activas del miembro y devuelve `approved = 'yes'`,
+  salvo que `rejected = 1`. Da 409 `member is not banned` si no hay baneo vigente.
+- **Advertir** (miembros activos o baneados): crea una fila `W` en `weblm_playerstatus` con el
+  mismo motivo, duracion y enlace opcionales. No cambia el estado ni bloquea nada. Una advertencia con
+  duracion se marca como inactiva al vencer (la cierra la tarea descrita en
+  [operations.md](operations.md#expiracion-de-baneos)).
+- **Historial**: las ultimas 100 sanciones (baneos y advertencias) del miembro, con motivo, enlace,
+  fechas y si siguen vigentes. Requiere `players.ban`.
+- Los motivos y el enlace rechazan caracteres de 4 bytes (por ejemplo emojis): las tablas legacy
+  son `utf8` de 3 bytes (422 `reason contains unsupported characters`).
+- Quien actua no puede hacerlo sobre **si mismo** (409 `cannot act on yourself`) ni sobre un
+  miembro con permisos que el actor no tiene (403 `insufficient privileges for this member`):
+  un moderador no puede aprobar, rechazar, banear ni advertir a un administrador.
+
+**Limitacion importante:** Sixserver solo comprueba `approved = 'yes'` al **iniciar sesion** en
+el juego (las consultas de `Sixserver/lib/fiveserver/data6.py` filtran por `approved="yes"`). Un jugador
+baneado que ya esta conectado al servidor de juego sigue conectado hasta que se desconecte y
+vuelva a entrar (No verificado en un servidor en marcha). La web si cierra su sesion al
+instante. Para echarlo ya, hay que reiniciar Sixserver (desconecta a todos; ver
+[operations.md](operations.md#aplicar-lobbies-que-ocurre)).
+
+Los baneos creados por el cron legacy `setWordBans.php` (palabras prohibidas) son filas `B` activas y
+la web los reconoce, pero ese script no pone `approved = 'no'`: No verificado que Sixserver deje
+fuera a esos jugadores por si solo.
+
+## Auditoria
+
+Menu Auditoria (`/admin/audit`, `GET /api/admin/audit`; requiere `roles.manage`). Lista, de la mas
+reciente a la mas antigua (50 por pagina), la fecha en UTC, el autor, la accion, el objetivo y el
+detalle. Se guarda en la tabla `evo_audit_log` y registra:
+
+| Accion | Cuando | Detalle guardado |
+|---|---|---|
+| `role.assign` | Un administrador guarda los roles de una cuenta | Claves de los roles resultantes (vacio si no queda ninguno) |
+| `member.approve` | Se aprueba un miembro pendiente o rechazado (no se registra si ya estaba activo) | (ninguno) |
+| `member.reject` | Se rechaza a un miembro | El motivo |
+| `member.ban` | Se banea a un miembro | Motivo y duracion (`; 7d` o `; permanent`), nunca el enlace del foro; `reconciled existing ban` al completar un baneo a medias |
+| `member.unban` | Se desbanea a un miembro | (ninguno) |
+| `member.warn` | Se advierte a un miembro | Motivo y duracion |
+| `member.ban_expired` | La tarea de expiracion restaura a un jugador | (ninguno; sin autor) |
+| `server.restart` | Se reinicia el servidor de juego desde Lobbies | (ninguno) |
+
+El detalle se corta a 500 caracteres. La interfaz traduce las acciones a etiquetas en espanol; si no conoce una
+(es el caso de `member.ban_expired`) muestra la clave tal cual. No se registran los cambios de torneos, parches, lobbies ni marca, ni los
+inicios de sesion. La tabla no se poda sola (ver
+[operations.md](operations.md#retencion-del-registro-de-auditoria)).
 
 ## Torneos
 
-Menu Administrar torneos > nuevo torneo. Parametros (validados por el servidor):
+Menu Gestionar torneos > nuevo torneo. Parametros (validados por el servidor):
 
 | Campo | Rango |
 |---|---|
@@ -56,7 +215,7 @@ modificar**.
 
 ### Importar
 
-1. Administracion > Parches > "Importar parche".
+1. Menu Parches > "Importar parche".
 2. Elegir el **Formato** (option file, CSV o JSON), el archivo (maximo 5 MB) y un nombre.
    Opcionalmente el "Hash de sixserver" (32 caracteres hexadecimales; se guarda como `sixPatchHash`; No verificado para que lo usa el resto del sistema).
 3. "Vista previa" muestra lo que se va a importar sin guardarlo; luego "Importar".
@@ -77,7 +236,7 @@ Formatos:
 
 - Los nombres de **selecciones nacionales** salen de las ranuras originales del juego, y los
   parches las reutilizan: una ranura puede traer el nombre original aunque el parche la use
-  para otro equipo. Renombra los equipos afectados (Administracion > Parches > Equipos >
+  para otro equipo. Renombra los equipos afectados (Parches > Equipos >
   editar nombre). Los renombrados quedan marcados como "editado".
 - El mapeo de equipos de **clubes** asume id de equipo = `73 + ranura`. Esta suposicion **no
   esta verificada** contra el trafico real de Sixserver. Si los equipos asignados no
@@ -93,7 +252,7 @@ rechaza un indice que no exista en el parche ("patch does not exist" o equipo in
 
 ## Lobbies
 
-Administracion > Lobbies. Crear, editar, reordenar y borrar lobbies:
+Menu Lobbies. Crear, editar, reordenar y borrar lobbies:
 
 - **Nombre:** unico (sin distinguir mayusculas), hasta 48 caracteres.
 - **Tipo:** abierto, sin estadisticas (`noStats`) o restringido a divisiones (`A`, `3B`, `3A`,
@@ -111,7 +270,7 @@ este configurado; si no, la pantalla lo indica.
 
 ## Marca (logo y nombre)
 
-Administracion > Marca: nombre del sitio (hasta 40 caracteres) y logo.
+Menu Marca: nombre del sitio (hasta 40 caracteres) y logo.
 
 - Formatos: **PNG, JPEG, GIF o WebP**, maximo 1 MB. **No se admite SVG** por seguridad.
 - El tipo se detecta por los primeros bytes del archivo (magic bytes), no por la extension.

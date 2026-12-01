@@ -187,6 +187,59 @@ repositorio.
   `docker compose down` (sin `-v`) conserva los volumenes.
 - El logo del sitio vive en la base de datos (`evo_branding`, maximo 1 MB), no en un volumen.
 
+## Expiracion de baneos
+
+`evo-next` ejecuta una tarea en segundo plano (`evo-next/backend/src/members/expiry.rs`) que
+cada `BAN_EXPIRY_INTERVAL_SECS` segundos (por defecto 300) busca en `weblm_playerstatus` las
+filas activas (`active = 'Y'`) con `expireDate` pasada (`expireDate > 0`) y:
+
+- **Advertencias (`W`):** las marca como inactivas (`active = 'N'`).
+- **Baneos (`B`):** si el jugador no tiene otro baneo activo, primero le devuelve
+  `approved = 'yes'` (salvo que su registro este rechazado, `rejected = 1`, o que ya estuviera
+  aprobado) y registra `member.ban_expired` en la auditoria (sin autor); despues marca la fila
+  como inactiva. Si el proceso se cae entre ambos pasos, el siguiente barrido lo termina.
+
+Los baneos permanentes (`expireDate = 0`) no vencen. El barrido es idempotente, no se solapa
+consigo mismo y solo escribe en el log cuando cambia algo (`ban expiry sweep done`) o falla
+(`ban expiry sweep failed` / `panicked`):
+
+```bash
+docker compose -f docker-compose.vps.yaml logs --tail 100 evo-next | grep "ban expiry"
+```
+
+Para **desactivarla** pon `BAN_EXPIRY_INTERVAL_SECS=0`: el arranque lo registra
+(`ban expiry disabled`) y los baneos temporales quedaran activos hasta desbanear a mano. Un
+valor no numerico o negativo impide arrancar `evo-next`. En el compose VPS se configura desde
+`.env` (el compose la reenvia, ver [configuration.md](configuration.md)); recrea el servicio
+(`up -d evo-next`) tras cambiarla.
+
+La expiracion que hacia el cron legacy `cron/runDaily.php` **no se usa**: ese script no esta en
+`docker/crontab`, asi que en Docker los baneos temporales nunca vencian antes de esta tarea. No lo
+agregues al crontab: duplicaria el trabajo sin pasar por la auditoria ni por la proteccion de
+rechazados. (`runDaily.php` hace ademas otras cosas, como limpieza de logs; No verificado el
+efecto de no ejecutarlo.)
+
+Un baneo vencido no desconecta ni reconecta nada en el juego: solo permite al jugador volver a
+iniciar sesion en la web y en Sixserver.
+
+## Retencion del registro de auditoria
+
+La tabla `evo_audit_log` solo crece: no hay poda automatica. Cada accion de administracion
+anade una fila de pocos cientos de bytes como maximo (`details` admite hasta 500 caracteres), asi
+que su tamano es pequeno salvo uso muy intenso. Para limpiar entradas antiguas, haz antes un
+respaldo (ver [Respaldos](#respaldos)) y borra con un filtro de fecha explicito (`created_at`
+esta en UTC y tiene indice):
+
+```bash
+docker compose -f docker-compose.vps.yaml exec db sh -c \
+  'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" \
+  -e "DELETE FROM evo_audit_log WHERE created_at < \"2026-01-01 00:00:00\" LIMIT 10000"'
+```
+
+Repite hasta que afecte 0 filas (el `LIMIT` evita bloqueos largos). Comprueba antes con
+`SELECT COUNT(*) ... WHERE created_at < ...` y no ejecutes un `DELETE` sin `WHERE`. Las
+filas borradas desaparecen tambien de la pantalla Auditoria.
+
 ## Cron del sitio legacy
 
 El servicio `web` (PHP 5.5) no publica ningun puerto y no monta nada del host: solo existe

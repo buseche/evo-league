@@ -9,8 +9,9 @@ Los mensajes de error de la API son JSON tipo RFC 7807 (`detail`, `status`, `tit
 | Respuesta | `detail` | Causa y solucion |
 |---|---|---|
 | 401 | `invalid credentials` | Usuario o contrasena incorrectos. El login compara con el hash bcrypt de `weblm_players.pwd`. Tras varios fallos se bloquea temporalmente (429 `too many failed attempts, try again later`; el contador esta en memoria y se reinicia al reiniciar `evo-next`). |
-| 403 | `account pending approval` | `AUTO_APPROVE=false` y la cuenta no esta aprobada. Aprobar: `UPDATE weblm_players SET approved='yes' WHERE name='<usuario>';` |
-| 403 | `account is banned` | Hay un baneo activo en `weblm_playerstatus` (`type='B'`, `active='Y'`, permanente o con `expireDate` futura). Revisar esa tabla con phpMyAdmin. |
+| 403 | `account pending approval` | La cuenta esta pendiente (`approved` distinto de `'yes'` y no rechazada), normalmente por `AUTO_APPROVE=false`. Aprobarla desde Miembros (`/admin/members`, pestana Pendientes; requiere `players.approve`). |
+| 403 | `registration rejected: <motivo>` (o `registration rejected` sin motivo) | Un moderador rechazo el registro y el `<motivo>` es el que escribio. Para reabrirla, Aprobar desde Miembros > Rechazados. |
+| 403 | `account is banned` | Hay un baneo activo en `weblm_playerstatus` (`type='B'`, `active='Y'`, permanente o con `expireDate` futura). Desbanear desde Miembros > Baneados (requiere `players.ban`) o esperar a que venza (ver [Un baneo no vence](#un-baneo-no-vence)). Se evalua antes que la aprobacion, porque un baneo deja `approved = 'no'`. |
 | 200 pero la sesion no se mantiene | (ninguno) | Cookie `Secure` sobre HTTP: con `COOKIE_SECURE=true` (por defecto) el navegador descarta la cookie si entras por `http://`. Accede por HTTPS (proxy de CloudPanel) o, solo para pruebas locales, `COOKIE_SECURE=false`. |
 | 415 | `Content-Type must be application/json` | Un cliente HTTP externo no envia la cabecera JSON. |
 
@@ -19,9 +20,43 @@ es unico sin distinguir mayusculas) o `this serial is already registered for tha
 
 ## 403 en pantallas de administracion
 
-`administrator access required`: falta la fila en `weblm_admin` con `admin_full = 'yes'`. Ver
-[deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador). Cierra sesion y vuelve a
-entrar tras insertarla.
+`missing permission <clave>` (por ejemplo `missing permission tournaments.manage`; en los
+listados de miembros, `missing permission players.approve or players.ban`): la cuenta no tiene
+el permiso que pide el endpoint. Asignale un rol que lo incluya desde Roles (`/admin/roles`, lo
+hace un administrador; matriz en [admin-guide.md](admin-guide.md#roles-y-permisos)) o, para el
+primer administrador, inserta la fila en `weblm_admin` con `admin_full = 'yes'`
+([deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador)). Los permisos se resuelven
+en cada peticion; si la SPA sigue sin mostrar la entrada del menu, cierra sesion y vuelve a
+entrar.
+
+Otros 403/409 de la gestion de miembros y roles: `insufficient privileges for this member` (el
+miembro tiene permisos que tu no tienes, por ejemplo un moderador sobre un administrador),
+`cannot act on yourself`, `cannot change your own roles` y `cannot remove the last
+administrator`.
+
+## Un baneo no vence
+
+Un baneo con duracion lo cierra la tarea de expiracion de `evo-next`, no el cron legacy
+(`cron/runDaily.php` no esta en `docker/crontab`). Revisa:
+
+1. `BAN_EXPIRY_INTERVAL_SECS`: con `0` la tarea esta desactivada (el log de arranque dice
+   `ban expiry disabled (BAN_EXPIRY_INTERVAL_SECS=0)`); el valor por defecto es `300`. Se
+   configura desde `.env` (el compose VPS la reenvia, ver [configuration.md](configuration.md)):
+   recrea el servicio (`up -d evo-next`) tras cambiarla.
+2. El intervalo: el baneo se cierra en el siguiente barrido despues de `expireDate`, hasta
+   `BAN_EXPIRY_INTERVAL_SECS` segundos tarde.
+3. El baneo era permanente (`expireDate = 0`): no vence nunca, hay que desbanear a mano.
+4. Errores del barrido: `docker compose -f docker-compose.vps.yaml logs evo-next | grep "ban expiry"`
+   (`ban expiry sweep failed` o `panicked`).
+5. Si el jugador tiene otro baneo activo, no se restaura hasta que venzan todos.
+6. Si su registro fue rechazado (`rejected = 1`), vencer el baneo no lo aprueba: queda Rechazado.
+
+## Un jugador baneado sigue en linea en el juego
+
+Esperado: Sixserver comprueba `approved` solo al iniciar sesion en el juego. El baneo cierra la
+sesion web de inmediato, pero una conexion de juego ya abierta sigue hasta que el jugador se
+desconecte (No verificado en un servidor en marcha). Para echarlo, reinicia Sixserver
+(desconecta a todos los jugadores). Al reconectar ya no podra entrar.
 
 ## "game server admin API unreachable" (502)
 

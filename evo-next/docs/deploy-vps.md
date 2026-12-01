@@ -186,7 +186,7 @@ docker compose -f docker-compose.vps.yaml exec -T db sh -c \
   'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < setup/dbinit.sql
 ```
 
-Las migraciones de `evo-next` (`evo-next/backend/migrations/0001` a `0005`, tablas `evo_*`) se
+Las migraciones de `evo-next` (`evo-next/backend/migrations/0001` a `0006`, tablas `evo_*`) se
 aplican **solas** al arrancar `evo-next`; no hay que ejecutarlas a mano. Solo avanzan (no hay
 migraciones de vuelta atras).
 
@@ -262,7 +262,7 @@ sin pasar por el proxy.
      -e "SELECT player_id, name FROM weblm_players WHERE name = \"<TU_USUARIO>\""'
    ```
 
-3. Concede el rol (`admin_full = 'yes'` es lo que `evo-next` comprueba; `admin_ban` y
+3. Concede el rol (`admin_full = 'yes'` equivale al rol administrador; `admin_ban` y
    `mod_full` quedan por defecto en `no`):
 
    ```bash
@@ -272,6 +272,15 @@ sin pasar por el proxy.
    ```
 
 4. Cierra sesion y vuelve a entrar: aparece el menu de administracion.
+
+`admin_full = 'yes'` en `weblm_admin` sigue funcionando y da a la cuenta el rol **administrador**
+(todos los permisos). Es la bandera legacy: se lee en solo lectura y no se puede quitar desde la
+web. Los demas roles (`moderator`, `organizer` y administradores adicionales) los asigna un
+administrador desde la pantalla **Roles** (`/admin/roles`, menu lateral); ver
+[admin-guide.md](admin-guide.md#roles-y-permisos). Un administrador **no puede cambiar sus
+propios roles** ni quitar al ultimo administrador, de modo que el primero siempre se crea por
+SQL como arriba. `mod_full = 'yes'` equivale al rol moderador y `admin_ban = 'yes'` concede solo
+el permiso `players.ban`.
 
 ## 11. Archivo hosts de los jugadores
 

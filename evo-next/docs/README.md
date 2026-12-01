@@ -7,8 +7,8 @@ archivos Markdown se pueden copiar tal cual a la wiki de GitHub del repositorio.
 |---|---|
 | [deploy-vps.md](deploy-vps.md) | Despliegue paso a paso en un VPS Debian/Ubuntu con Docker y CloudPanel |
 | [configuration.md](configuration.md) | Referencia de variables de entorno y claves YAML de Sixserver |
-| [operations.md](operations.md) | Actualizar, respaldar, logs, rollback, reinicio de lobbies |
-| [admin-guide.md](admin-guide.md) | Guia del administrador y entorno de desarrollo local |
+| [operations.md](operations.md) | Actualizar, respaldar, logs, rollback, reinicio de lobbies, expiracion de baneos y retencion de la auditoria |
+| [admin-guide.md](admin-guide.md) | Guia del administrador: roles y permisos, miembros (aprobar, banear), auditoria, torneos, parches, lobbies, marca y entorno de desarrollo local |
 | [troubleshooting.md](troubleshooting.md) | Sintomas frecuentes y su solucion |
 
 Otros documentos relacionados: [`../DEV.md`](../DEV.md) (desarrollo local),

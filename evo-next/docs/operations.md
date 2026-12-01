@@ -1,8 +1,15 @@
 # Operacion
 
 Todos los comandos se ejecutan desde la raiz del repositorio en el VPS. Se usa
-`docker-compose.vps.yaml`; sustituye `<ROOT_PASS>` por la contrasena root de MySQL. Para evitar
-repetir `-f`, puedes exportar `COMPOSE_FILE=docker-compose.vps.yaml` en tu sesion.
+`docker-compose.vps.yaml`, que lee todos sus valores del `.env` junto a el (ver
+[deploy-vps.md](deploy-vps.md)). Las contrasenas de MySQL no se escriben en los comandos:
+`docker compose exec` las toma del entorno del propio contenedor (`$MYSQL_ROOT_PASSWORD`,
+`$MYSQL_DATABASE`). Para evitar repetir `-f`, puedes exportar
+`COMPOSE_FILE=docker-compose.vps.yaml` en tu sesion.
+
+Los contenedores no tienen nombre fijo: se llaman `<proyecto>-<servicio>-1`. Usa siempre
+`docker compose ... logs|exec <servicio>` con el nombre del servicio (`db`, `sixserver`,
+`evo-next`, `evo-stun`, `web`, `phpmyadmin`).
 
 ## Actualizar
 
@@ -23,9 +30,10 @@ Lee la seccion de la version nueva en `CHANGELOG.md` antes de reconstruir.
 - Las migraciones de `evo-next` (`evo-next/backend/migrations/`) se aplican solas al arrancar
   el contenedor. Son **solo hacia adelante**: no hay migracion inversa. Si una version nueva
   trae una migracion, volver a la anterior exige restaurar el respaldo de la base de datos.
-- Si cambiaste `docker-compose.vps.yaml` o `Sixserver/etc/conf/*.yaml` en el servidor (con
-  tus contrasenas), `git pull` puede chocar con esos cambios. Resuelve el conflicto
-  conservando tus valores; no los descartes.
+- Tus valores especificos (contrasenas, IP, puertos) viven en `.env`, que esta fuera del control
+  de versiones: `git pull` no lo toca ni choca con el. Si una version nueva agrega variables,
+  el `CHANGELOG.md` lo indica y `.env.example` muestra el nombre y el valor por defecto; compose
+  se niega a arrancar con un mensaje claro si falta una obligatoria.
 - Para actualizar solo la web: `docker compose -f docker-compose.vps.yaml up -d --build evo-next`.
 
 ## Respaldos
@@ -35,14 +43,15 @@ La base de datos contiene todo: tablas legacy (`weblm_*`, `six_*`, etc.) y las d
 
 ```bash
 mkdir -p ~/backups
-docker exec evo_db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" \
-  --single-transaction --routines --triggers --default-character-set=utf8mb4 pes6' \
-  | gzip > ~/backups/pes6-$(date +%F-%H%M).sql.gz
+docker compose -f docker-compose.vps.yaml exec -T db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" \
+  --single-transaction --routines --triggers --default-character-set=utf8mb4 "$MYSQL_DATABASE"' \
+  | gzip > ~/backups/evo-$(date +%F-%H%M).sql.gz
 ls -lh ~/backups
 ```
 
-`$MYSQL_ROOT_PASSWORD` lo toma el contenedor de su propio entorno, por lo que la contrasena no
-queda en el historial del shell. Nota: `--single-transaction` solo da consistencia en tablas
+Las comillas simples hacen que `$MYSQL_ROOT_PASSWORD` y `$MYSQL_DATABASE` los expanda el shell
+del contenedor, por lo que la contrasena no queda en el historial. `-T` es obligatorio al
+redirigir la salida (sin el, compose asigna un TTY y corrompe el volcado). Nota: `--single-transaction` solo da consistencia en tablas
 InnoDB; las tablas legacy son MyISAM (por ejemplo `weblm_admin`), asi que para un volcado
 perfectamente consistente puedes parar `sixserver` y `evo-next` unos segundos
 (`docker compose -f docker-compose.vps.yaml stop sixserver evo-next`). No verificado el impacto
@@ -51,14 +60,14 @@ real en un servidor con trafico.
 Verificar que el respaldo no esta vacio y contiene las tablas `evo_*`:
 
 ```bash
-zcat ~/backups/pes6-<fecha>.sql.gz | grep -c 'CREATE TABLE'
-zcat ~/backups/pes6-<fecha>.sql.gz | grep 'CREATE TABLE `evo_'
+zcat ~/backups/evo-<fecha>.sql.gz | grep -c 'CREATE TABLE'
+zcat ~/backups/evo-<fecha>.sql.gz | grep 'CREATE TABLE `evo_'
 ```
 
 Programar con cron (ejemplo diario a las 04:00, conservando 14 dias; ajusta las rutas):
 
 ```cron
-0 4 * * * docker exec evo_db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction pes6' | gzip > /var/backups/pes6-$(date +\%F).sql.gz && find /var/backups -name 'pes6-*.sql.gz' -mtime +14 -delete
+0 4 * * * cd /ruta/al/repositorio && docker compose -f docker-compose.vps.yaml exec -T db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' | gzip > /var/backups/evo-$(date +\%F).sql.gz && find /var/backups -name 'evo-*.sql.gz' -mtime +14 -delete
 ```
 
 Copia los respaldos **fuera del VPS** (otro servidor o almacenamiento de objetos). Tambien
@@ -68,7 +77,7 @@ puedes respaldar el volumen `db_data`, pero el volcado SQL es la via soportada a
 
 ```bash
 docker compose -f docker-compose.vps.yaml stop sixserver evo-next web
-zcat ~/backups/pes6-<fecha>.sql.gz | docker exec -i evo_db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" pes6'
+zcat ~/backups/evo-<fecha>.sql.gz | docker compose -f docker-compose.vps.yaml exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
 docker compose -f docker-compose.vps.yaml start sixserver evo-next web
 ```
 
@@ -78,17 +87,17 @@ Probar la restauracion en una base distinta antes de necesitarla es lo recomenda
 ## Logs
 
 ```bash
-docker logs -f evo_next
-docker logs --tail 100 evo_sixserver
-docker logs --tail 50 evo_stun
-docker logs --tail 50 evo_db
+docker compose -f docker-compose.vps.yaml logs -f evo-next
+docker compose -f docker-compose.vps.yaml logs --tail 100 sixserver
+docker compose -f docker-compose.vps.yaml logs --tail 50 evo-stun
+docker compose -f docker-compose.vps.yaml logs --tail 50 db
 ```
 
-- `evo_next`: nivel configurable con `RUST_LOG`. Los errores 5xx quedan como `ERROR ...
+- `evo-next`: nivel configurable con `RUST_LOG`. Los errores 5xx quedan como `ERROR ...
   response failed`.
 - Sixserver escribe tambien en el volumen `sixserver_logs`
   (`/var/log/sixserver/sixserver.log`, rotacion diaria):
-  `docker exec evo_sixserver ls /var/log/sixserver`.
+  `docker compose -f docker-compose.vps.yaml exec sixserver ls /var/log/sixserver`.
 - Docker no limita el tamano de los logs por defecto: configura `log-opts` (`max-size`,
   `max-file`) en `/etc/docker/daemon.json` si el disco es pequeno (No verificado en este VPS).
 
@@ -100,9 +109,11 @@ docker compose -f docker-compose.vps.yaml restart evo-stun
 docker compose -f docker-compose.vps.yaml restart sixserver   # desconecta a los jugadores
 ```
 
-Tras editar `Sixserver/etc/conf/*.yaml` hay que reiniciar `sixserver` (el directorio esta
-montado, pero se lee al arrancar). Tras cambiar `.env` hay que **recrear** el contenedor:
-`docker compose -f docker-compose.vps.yaml up -d evo-next` (un `restart` no relee variables).
+Tras cambiar `.env` hay que **recrear** los contenedores afectados, porque `restart` no relee
+variables: `docker compose -f docker-compose.vps.yaml up -d evo-next` (o `sixserver`, `db`,
+`web`). Sixserver lee su configuracion (YAML de la imagen mas las variables `EVO_*` del `.env`)
+solo al arrancar. La contrasena de MySQL y `MYSQL_DATABASE` del `.env` **no** cambian una base
+ya creada (ver [deploy-vps.md](deploy-vps.md#actualizar-un-despliegue-existente)).
 
 ## Aplicar lobbies: que ocurre
 
@@ -130,14 +141,18 @@ copia los lobbies en ejecucion a la base de datos (solo cuando `evo_lobbies` est
 ```bash
 docker compose -f docker-compose.vps.yaml ps
 curl -s http://127.0.0.1:8083/api/health        # {"ok":true,"data":{"db":true,"status":"ok"}}
-docker exec evo_db mysqladmin ping -uroot -p"<ROOT_PASS>"
+docker compose -f docker-compose.vps.yaml exec db sh -c 'mysqladmin ping -uroot -p"$MYSQL_ROOT_PASSWORD"'
 ```
 
 - `/api/health` responde 503 "database unavailable" si MySQL no responde.
 - `GET /api/server/status` (requiere sesion iniciada) devuelve los jugadores en linea,
   aproximado.
 - STUN desde otra maquina: ver [troubleshooting.md](troubleshooting.md#stun-no-responde).
-- Solo `db` tiene `healthcheck`; los demas servicios no lo tienen definido en el compose.
+- Tienen `healthcheck` `db` (`mysqladmin ping`, con la contrasena tomada del entorno del
+  contenedor) y `web` (comprueba que el demonio `cron` corre). Los demas no lo definen.
+- Los puertos publicados deben ser solo los de Sixserver (TCP), STUN (UDP) y `evo-next` en
+  `127.0.0.1`: en la salida de `ps`, `db` y `web` solo muestran puertos sin `->` (expuestos en
+  la red interna, no publicados) y 8191 no aparece.
 
 ## Rollback
 
@@ -162,8 +177,45 @@ binario; un binario antiguo con una base migrada por uno nuevo puede negarse a a
 | `sixserver_logs` | Logs de Sixserver. |
 | `cron_logs` | Logs de cron del sitio legacy. |
 
+El nombre real lleva el prefijo del proyecto (`<proyecto>_db_data`, ver `docker volume ls`);
+el proyecto es `COMPOSE_PROJECT_NAME` del `.env` o, si no existe, el nombre del directorio del
+repositorio.
+
 - `docker system df` muestra el uso; `docker image prune` elimina imagenes antiguas tras
   varias actualizaciones.
 - **No** ejecutes `docker compose down -v` ni `docker volume rm`: borran la base de datos.
   `docker compose down` (sin `-v`) conserva los volumenes.
 - El logo del sitio vive en la base de datos (`evo_branding`, maximo 1 MB), no en un volumen.
+
+## Cron del sitio legacy
+
+El servicio `web` (PHP 5.5) no publica ningun puerto y no monta nada del host: solo existe
+para ejecutar los cron de `cron/` que mantienen coherente a Sixserver (desconexiones, palabras
+prohibidas, temporadas, reporte al ladder, mantenimiento, `updateTeamladder`). El sitio (`http/`)
+y los scripts (`cron/`) se copian dentro de la imagen al construirla, asi que **tras
+actualizar el repositorio hay que reconstruirla** (`up -d --build web`).
+
+```bash
+docker compose -f docker-compose.vps.yaml exec web pgrep -a cron      # demonio activo
+docker compose -f docker-compose.vps.yaml exec web php /var/www/cron/setDisconnects.php
+```
+
+Los scripts leen la base de datos desde `EVO_DB_HOST`, `EVO_DB_NAME`, `EVO_DB_USER` y
+`EVO_DB_PASSWORD` (inyectadas por compose desde `MYSQL_*`; `http/config.php` y
+`cron/maintenance.sh` las usan y, sin ellas, conservan los valores del compose local). El
+daemon cron no hereda el entorno del contenedor: el entrypoint lo vuelca en un archivo
+`/usr/local/etc/evo-cron-env.sh` (modo 600) que el crontab carga con `BASH_ENV`. Los cron
+usan el usuario de aplicacion (`MYSQL_USER`), no root.
+
+Limitaciones conocidas (previas a este cambio, sin resolver aqui):
+
+- `maintenance.sh` intenta reiniciar Sixserver con `kill -HUP` sobre un PID de
+  `/opt/sixserver/sixserver.pid`, archivo que existe en el contenedor `sixserver`, no en `web`:
+  el aviso "Sixserver not running or pid not found" aparece en su log
+  (`/var/log/sixserver/maintenance.log`) y el reinicio no ocurre. Pone `maintenance=1`, espera
+  20 minutos y vuelve a `0`. Para reiniciar usa el panel de administracion de `evo-next` o
+  `docker compose ... restart sixserver`.
+- `setWordBans.php` invoca `logtail`, que la imagen no incluye (No verificado su efecto en
+  produccion).
+- La zona horaria de PHP en la imagen legacy es `docker/php.ini`
+  (`America/Argentina/Buenos_Aires`); `TZ` del `.env` solo afecta a los comandos de shell.

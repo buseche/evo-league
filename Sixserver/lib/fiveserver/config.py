@@ -26,6 +26,8 @@ import traceback
 class YamlConfig:
     def __init__(self, yamlFile, newYamlFile=None):
         self._cfg = dict()
+        # values as stored in the file, for keys replaced from the environment
+        self._fileValues = dict()
         if yamlFile is not None:
             self._yamlFile = yamlFile
             inf = open(yamlFile)
@@ -58,9 +60,22 @@ class YamlConfig:
     def get(self, name, defaultValue=None):
         return self._cfg.get(name, defaultValue)
 
+    def override(self, changes):
+        """Apply environment values without letting save() persist them."""
+        for k, v in changes.iteritems():
+            if k not in self._fileValues:
+                self._fileValues[k] = self._cfg.get(k)
+            setattr(self, k, v)
+
     def save(self):
+        persisted = dict(self._cfg)
+        for k, v in self._fileValues.iteritems():
+            if v is None:
+                persisted.pop(k, None)
+            else:
+                persisted[k] = v
         outf = open(self._yamlFile,'wt')
-        outf.write(yaml.dump(self._cfg))
+        outf.write(yaml.dump(persisted))
         outf.close()
 
 

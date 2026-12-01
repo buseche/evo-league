@@ -14,9 +14,10 @@ from fiveserver.config import FiveServerConfig, YamlConfig, DatabaseConfig
 from fiveserver.protocol import PacketServiceFactory
 from fiveserver.protocol import pes5, pes6
 from fiveserver.register import RegistrationResource
-from fiveserver import storagecontroller, log
+from fiveserver import storagecontroller, log, envconfig, lobbies_db
 from fiveserver import admin, data6, logic
 
+import os
 from twisted.python.log import ILogObserver, FileLogObserver
 from twisted.python.logfile import DailyLogFile
 
@@ -24,7 +25,17 @@ application = Application("Sixserver application")
 logfile = DailyLogFile("sixserver.log", "/var/log/sixserver")
 application.setComponent(ILogObserver, FileLogObserver(logfile).emit)
 
+def applyEnvOverrides(yamlConfig, changes, fileName):
+    # only key names are logged: the values may be credentials. The log
+    # observer does not exist yet, so the message is queued for the reactor.
+    if changes:
+        yamlConfig.override(changes)
+        lobbies_db.note('%s: overridden from environment: %s' % (
+            fileName, envconfig.describe(changes)))
+
 scfg = YamlConfig('/opt/sixserver/etc/conf/sixserver.yaml')
+applyEnvOverrides(scfg, envconfig.serverChanges(scfg, os.environ),
+    'sixserver.yaml')
 log.setDebug(scfg.Debug)
 dbConfig = DatabaseConfig(**scfg.DB)
 
@@ -86,6 +97,8 @@ class ServerContextFactory:
         return ctx
 
 adminConfig = YamlConfig('/opt/sixserver/etc/conf/admin6.yaml')
+applyEnvOverrides(adminConfig, envconfig.adminChanges(os.environ),
+    'admin6.yaml')
 
 # server admin web-service (HTTPS, authentication)
 adminRoot = admin.AdminRootResource(adminConfig, config)

@@ -1,50 +1,62 @@
+# Production stack (VPS). Everything environment-specific comes from the .env file next to
+# this one (template: .env.example), and every path is relative to this file, so the stack
+# works from whatever directory the repository is cloned into.
+#
+#   cp .env.example .env   # fill in the placeholders
+#   docker compose -f docker-compose.vps.yaml up -d --build
+
 services:
 
   # ─────────────────────────────────────────────────────────────────────────────
   #  MySQL 5.7  (game database)
   #
-  #  Isolated: does NOT publish any port to the host. Only reachable inside the
-  #  evo_net network, under the name "db". Zero conflict with the VPS's MySQL 8.
+  #  Never published: only reachable inside the evo_net network, under the name "db".
+  #
+  #  ./setup is mounted so a FRESH volume loads setup/dbinit.sql. The official image runs
+  #  /docker-entrypoint-initdb.d only when the data directory is empty; on a database that
+  #  already exists it is ignored (load the schema by hand or keep the existing data).
   # ─────────────────────────────────────────────────────────────────────────────
   db:
     image: mysql:5.7
     platform: linux/amd64
-    container_name: evo_db
     restart: unless-stopped
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     environment:
-      MYSQL_ROOT_PASSWORD: CHANGE_THIS_ROOT_PASS
-      MYSQL_DATABASE: pes6
-      MYSQL_USER: pes6
-      MYSQL_PASSWORD: LATAMeSportsPES6
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?set MYSQL_DATABASE in .env}
+      MYSQL_USER: ${MYSQL_USER:?set MYSQL_USER in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      TZ: ${TZ:-UTC}
     volumes:
       - db_data:/var/lib/mysql
+      - ./setup:/docker-entrypoint-initdb.d:ro
     networks:
       - evo_net
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-pCHANGE_THIS_ROOT_PASS"]
+      # $$ defers expansion to the container shell: the password never appears in this file.
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       interval: 10s
       timeout: 5s
       retries: 10
 
   # ─────────────────────────────────────────────────────────────────────────────
-  #  phpMyAdmin  (DB administration)
+  #  phpMyAdmin  (optional, only with --profile tools)
   #
-  #  Sees the DB through the internal network (PMA_HOST=db) and exposes its web UI
-  #  on 127.0.0.1:8082 → expose via CloudPanel's Reverse Proxy or an SSH tunnel.
-  #  Do not open it to the internet.
+  #  Bound to 127.0.0.1 by default: reach it through an SSH tunnel or a reverse proxy
+  #  with its own authentication. Never open it to the internet.
+  #    docker compose -f docker-compose.vps.yaml --profile tools up -d phpmyadmin
   # ─────────────────────────────────────────────────────────────────────────────
   phpmyadmin:
+    profiles: ["tools"]
     image: phpmyadmin:5
     platform: linux/amd64
-    container_name: evo_phpmyadmin
     restart: unless-stopped
     environment:
       PMA_HOST: db
       PMA_PORT: 3306
       UPLOAD_LIMIT: 256M
     ports:
-      - "127.0.0.1:8082:80"
+      - "${PHPMYADMIN_BIND:-127.0.0.1:8082}:80"
     depends_on:
       db:
         condition: service_healthy
@@ -52,26 +64,37 @@ services:
       - evo_net
 
   # ─────────────────────────────────────────────────────────────────────────────
-  #  PHP 5.5 web application + Cron
+  #  Legacy PHP 5.5 site, used ONLY as the cron runner
   #
-  #  On evo_net → reaches the DB as host "db". Apache exposed on 127.0.0.1:8081
-  #  for CloudPanel's Reverse Proxy (same as before).
+  #  The scripts in ./cron keep Sixserver's data consistent (disconnects, word bans,
+  #  seasons, ladder report, maintenance), and they include code from the legacy site, so
+  #  the site files are baked into the image from ./http and ./cron (additional build
+  #  contexts, relative to this file). Nothing is mounted from the host and no port is
+  #  published: Apache runs but is only reachable inside evo_net.
   # ─────────────────────────────────────────────────────────────────────────────
   web:
     platform: linux/amd64
     build:
-      context: /home/bucketcode-pes6/evo-league-master/evo-league-master/docker
+      context: ./docker
       dockerfile: Dockerfile.web
-    container_name: evo_web
+      additional_contexts:
+        site: ./http
+        cron: ./cron
     restart: unless-stopped
     environment:
-      APACHE_PORT: 8081
-    ports:
-      - "127.0.0.1:8081:8081"
+      EVO_DB_HOST: db
+      EVO_DB_NAME: ${MYSQL_DATABASE:?set MYSQL_DATABASE in .env}
+      EVO_DB_USER: ${MYSQL_USER:?set MYSQL_USER in .env}
+      EVO_DB_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      TZ: ${TZ:-UTC}
     volumes:
-      - /home/bucketcode-pes6/htdocs/pes6.bucketcode.net:/var/www/html
-      - /home/bucketcode-pes6/evo-league-master/evo-league-master/cron:/var/www/cron
       - cron_logs:/var/log/cron-evo
+      - sixserver_logs:/var/log/sixserver   # maintenance.sh writes its log here
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -x cron >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     depends_on:
       db:
         condition: service_healthy
@@ -81,67 +104,84 @@ services:
   # ─────────────────────────────────────────────────────────────────────────────
   #  Sixserver — PES 6 online server
   #
-  #  On evo_net → reaches the DB as host "db". Publishes the game ports to the
-  #  outside. ServerIP (107.152.41.33) is still announced from sixserver.yaml.
+  #  Configured from the environment (EVO_* variables override the defaults baked into
+  #  the image), so no yaml with credentials is mounted. Publishes the game ports;
+  #  8191 (admin API) is never published: evo-next reaches it over evo_net.
   # ─────────────────────────────────────────────────────────────────────────────
   sixserver:
     build:
-      context: /home/bucketcode-pes6/evo-league-master/evo-league-master/Sixserver
+      context: ./Sixserver
       dockerfile: Dockerfile
-    container_name: evo_sixserver
     restart: unless-stopped
+    environment:
+      EVO_DB_HOST: db
+      EVO_DB_NAME: ${MYSQL_DATABASE:?set MYSQL_DATABASE in .env}
+      EVO_DB_USER: ${MYSQL_USER:?set MYSQL_USER in .env}
+      EVO_DB_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      # Address announced to game clients; falls back to the STUN one (same public IP).
+      EVO_SERVER_IP: ${SIXSERVER_PUBLIC_IP:-${STUN_PUBLIC_IP:?set STUN_PUBLIC_IP in .env}}
+      EVO_ADMIN_USER: ${SIXSERVER_ADMIN_USER:?set SIXSERVER_ADMIN_USER in .env}
+      EVO_ADMIN_PASSWORD: ${SIXSERVER_ADMIN_PASSWORD:?set SIXSERVER_ADMIN_PASSWORD in .env}
+      TZ: ${TZ:-UTC}
     ports:
-      - "10881:10881/tcp"   # PES6 game port
-      - "20200:20200/tcp"   # mainService
-      - "20201:20201/tcp"   # networkMenuService
-      - "20202:20202/tcp"   # loginService PES6
-      - "20203:20203/tcp"   # loginService WE2007
+      # The game clients have these container ports hardcoded; remap only the host side.
+      - "${SIXSERVER_PORT_GAME:-10881}:10881/tcp"       # PES6 game port
+      - "${SIXSERVER_PORT_MAIN:-20200}:20200/tcp"       # mainService
+      - "${SIXSERVER_PORT_MENU:-20201}:20201/tcp"       # networkMenuService
+      - "${SIXSERVER_PORT_LOGIN:-20202}:20202/tcp"      # loginService PES6
+      - "${SIXSERVER_PORT_LOGIN_WE:-20203}:20203/tcp"   # loginService WE2007
     volumes:
       - sixserver_logs:/var/log/sixserver
-      - /home/bucketcode-pes6/evo-league-master/evo-league-master/Sixserver/etc/conf:/opt/sixserver/etc/conf
     depends_on:
       db:
         condition: service_healthy
     networks:
       - evo_net
 
-  # ─────────────────────────────────────────────
+  # ─────────────────────────────────────────────────────────────────────────────
   #  STUN responder (mimics stun.pes6.es, UDP 3478/3479)
-  # ─────────────────────────────────────────────
+  # ─────────────────────────────────────────────────────────────────────────────
   evo-stun:
     build:
       context: ./evo-next/stun
       dockerfile: Dockerfile
-    container_name: evo_stun
     restart: unless-stopped
     environment:
-      STUN_PUBLIC_IP: ${STUN_PUBLIC_IP:?set STUN_PUBLIC_IP}
+      STUN_PUBLIC_IP: ${STUN_PUBLIC_IP:?set STUN_PUBLIC_IP in .env}
       STUN_PORTS: "3478,3479"
     ports:
-      - "3478:3478/udp"
-      - "3479:3479/udp"
+      - "${STUN_PORT_1:-3478}:3478/udp"
+      - "${STUN_PORT_2:-3479}:3479/udp"
     networks:
       - evo_net
 
-  # ─────────────────────────────────────────────
+  # ─────────────────────────────────────────────────────────────────────────────
   #  evo-next (Rust API + SPA)
-  # ─────────────────────────────────────────────
+  #
+  #  Published on 127.0.0.1 by default: put a reverse proxy with HTTPS in front of it.
+  # ─────────────────────────────────────────────────────────────────────────────
   evo-next:
     build:
       context: ./evo-next
       dockerfile: Dockerfile
-    container_name: evo_next
     restart: unless-stopped
     environment:
-      DATABASE_URL: ${EVO_NEXT_DATABASE_URL:?set EVO_NEXT_DATABASE_URL}
-      # Optional: without all three, server restart from the admin panel is disabled.
-      SIXSERVER_ADMIN_URL: ${SIXSERVER_ADMIN_URL:-}
-      SIXSERVER_ADMIN_USER: ${SIXSERVER_ADMIN_USER:-}
-      SIXSERVER_ADMIN_PASSWORD: ${SIXSERVER_ADMIN_PASSWORD:-}
-      # Set to "true" only for Sixserver's self-signed admin certificate on this network.
-      SIXSERVER_ADMIN_TLS_INSECURE: ${SIXSERVER_ADMIN_TLS_INSECURE:-false}
+      # Built from MYSQL_* unless EVO_NEXT_DATABASE_URL is set. The password goes into a
+      # URL, so it must not contain characters that need percent-encoding (use hex).
+      DATABASE_URL: ${EVO_NEXT_DATABASE_URL:-mysql://${MYSQL_USER:?set MYSQL_USER in .env}:${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}@db:3306/${MYSQL_DATABASE:?set MYSQL_DATABASE in .env}}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      AUTO_APPROVE: ${AUTO_APPROVE:-true}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+      LINKER_INTERVAL_SECS: ${LINKER_INTERVAL_SECS:-60}
+      # Sixserver admin API (compose network only). Credentials match EVO_ADMIN_* above.
+      SIXSERVER_ADMIN_URL: ${SIXSERVER_ADMIN_URL:-https://sixserver:8191}
+      SIXSERVER_ADMIN_USER: ${SIXSERVER_ADMIN_USER:?set SIXSERVER_ADMIN_USER in .env}
+      SIXSERVER_ADMIN_PASSWORD: ${SIXSERVER_ADMIN_PASSWORD:?set SIXSERVER_ADMIN_PASSWORD in .env}
+      # Sixserver's admin site uses a self-signed certificate; unverified TLS is acceptable
+      # only because this traffic stays on the private compose network.
+      SIXSERVER_ADMIN_TLS_INSECURE: ${SIXSERVER_ADMIN_TLS_INSECURE:-true}
     ports:
-      - "127.0.0.1:8083:8090"
+      - "${EVO_NEXT_BIND:-127.0.0.1:8083}:8090"
     depends_on:
       db:
         condition: service_healthy

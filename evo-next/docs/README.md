@@ -26,28 +26,30 @@ Sixserver: conviven sobre la misma base de datos MySQL. `evo-next` reutiliza las
 Los nombres corresponden a `docker-compose.vps.yaml` (VPS) y, salvo diferencias indicadas, a
 `docker-compose.yaml` (local).
 
-| Servicio compose | Contenedor | Funcion |
-|---|---|---|
-| `db` | `evo_db` | MySQL 5.7. Sin puertos publicados. |
-| `sixserver` | `evo_sixserver` | Servidor online de PES6 (Python 2.7 / Twisted). |
-| `evo-stun` | `evo_stun` | Responder STUN que imita a `stun.pes6.es`. |
-| `evo-next` | `evo_next` | API Rust + SPA Vue (esta web). |
-| `web` | `evo_web` | Sitio PHP 5.5 legacy + cron. |
-| `phpmyadmin` | `evo_phpmyadmin` | Administracion de la base de datos. |
+| Servicio compose | Funcion |
+|---|---|
+| `db` | MySQL 5.7. Sin puertos publicados. |
+| `sixserver` | Servidor online de PES6 (Python 2.7 / Twisted). |
+| `evo-stun` | Responder STUN que imita a `stun.pes6.es`. |
+| `evo-next` | API Rust + SPA Vue (esta web). |
+| `web` | Sitio PHP 5.5 legacy, en el VPS **solo como ejecutor de cron** (sin puertos). |
+| `phpmyadmin` | Administracion de la base de datos. Opcional en el VPS (`--profile tools`). |
+
+En el VPS los contenedores no llevan nombre fijo; usa `docker compose exec|logs <servicio>`.
 
 ## Puertos
 
 | Puerto | Proto | Servicio | Exposicion en VPS |
 |---|---|---|---|
-| 10881 | TCP | sixserver (juego PES6) | Publico |
+| 10881 | TCP | sixserver (juego PES6) | Publico (el puerto del host es configurable en `.env`; los clientes usan el del contenedor) |
 | 20200 | TCP | sixserver mainService | Publico |
 | 20201 | TCP | sixserver networkMenuService | Publico |
 | 20202 | TCP | sixserver loginService PES6 | Publico |
 | 20203 | TCP | sixserver loginService WE2007 | Publico |
 | 3478, 3479 | UDP | evo-stun | Publico |
-| 8083 -> 8090 | TCP | evo-next | Solo `127.0.0.1:8083`; se expone via proxy inverso con TLS |
-| 8081 | TCP | web legacy (Apache) | Solo `127.0.0.1:8081`; proxy inverso |
-| 8082 -> 80 | TCP | phpMyAdmin | Solo `127.0.0.1:8082`; tunel SSH o proxy con acceso restringido |
+| 8083 -> 8090 | TCP | evo-next | Solo `127.0.0.1:8083` (`EVO_NEXT_BIND`); se expone via proxy inverso con TLS |
+| 80 | TCP | web legacy (Apache) | Interno (no publicado) |
+| 8082 -> 80 | TCP | phpMyAdmin (opcional) | Solo `127.0.0.1:8082` (`PHPMYADMIN_BIND`) y solo con `--profile tools`; tunel SSH o proxy con acceso restringido |
 | 8190 | TCP | sixserver interfaz web | Interno (no publicado) |
 | 8191 | TCP | sixserver API de administracion (HTTPS autofirmado) | Interno. **Nunca publicar.** |
 | 3306 | TCP | MySQL | Interno. **Nunca publicar.** |
@@ -87,4 +89,4 @@ y phpMyAdmin en el 8080.
 - Los jugadores no pasan por el proxy: Sixserver y STUN usan TCP/UDP crudo. El proxy inverso
   solo sirve la web.
 - Los clientes de PES6 resuelven el servidor mediante el archivo `hosts` (ver
-  [deploy-vps.md](deploy-vps.md#13-archivo-hosts-de-los-jugadores)).
+  [deploy-vps.md](deploy-vps.md#11-archivo-hosts-de-los-jugadores)).

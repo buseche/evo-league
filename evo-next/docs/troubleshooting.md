@@ -2,13 +2,13 @@
 
 Los mensajes de error de la API son JSON tipo RFC 7807 (`detail`, `status`, `title`). Los
 `detail` citados abajo salen del codigo de `evo-next/backend/src`. Para cada caso, primero mira
-`docker logs --tail 50 evo_next`.
+`docker compose -f docker-compose.vps.yaml logs --tail 50 evo-next`.
 
 ## No puedo iniciar sesion
 
 | Respuesta | `detail` | Causa y solucion |
 |---|---|---|
-| 401 | `invalid credentials` | Usuario o contrasena incorrectos. El login compara con el hash bcrypt de `weblm_players.pwd`. Tras varios fallos se bloquea temporalmente (429 `too many failed attempts, try again later`; el contador esta en memoria y se reinicia al reiniciar `evo_next`). |
+| 401 | `invalid credentials` | Usuario o contrasena incorrectos. El login compara con el hash bcrypt de `weblm_players.pwd`. Tras varios fallos se bloquea temporalmente (429 `too many failed attempts, try again later`; el contador esta en memoria y se reinicia al reiniciar `evo-next`). |
 | 403 | `account pending approval` | `AUTO_APPROVE=false` y la cuenta no esta aprobada. Aprobar: `UPDATE weblm_players SET approved='yes' WHERE name='<usuario>';` |
 | 403 | `account is banned` | Hay un baneo activo en `weblm_playerstatus` (`type='B'`, `active='Y'`, permanente o con `expireDate` futura). Revisar esa tabla con phpMyAdmin. |
 | 200 pero la sesion no se mantiene | (ninguno) | Cookie `Secure` sobre HTTP: con `COOKIE_SECURE=true` (por defecto) el navegador descarta la cookie si entras por `http://`. Accede por HTTPS (proxy de CloudPanel) o, solo para pruebas locales, `COOKIE_SECURE=false`. |
@@ -20,7 +20,7 @@ es unico sin distinguir mayusculas) o `this serial is already registered for tha
 ## 403 en pantallas de administracion
 
 `administrator access required`: falta la fila en `weblm_admin` con `admin_full = 'yes'`. Ver
-[deploy-vps.md](deploy-vps.md#12-primera-cuenta-de-administrador). Cierra sesion y vuelve a
+[deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador). Cierra sesion y vuelve a
 entrar tras insertarla.
 
 ## "game server admin API unreachable" (502)
@@ -28,18 +28,21 @@ entrar tras insertarla.
 Al aplicar lobbies, `POST /api/admin/server/restart` responde 502
 `game server admin API unreachable`. El mismo mensaje cubre **cualquier** fallo hacia
 Sixserver: conexion, DNS, TLS, timeout (3 s conexion / 5 s total) y tambien una respuesta no 2xx
-(por ejemplo 401). El detalle real esta solo en el log de `evo_next`
+(por ejemplo 401). El detalle real esta solo en el log de `evo-next`
 (`game server restart failed` / `sixserver admin request failed`).
 
 Causas frecuentes:
 
 1. `sixserver` no esta corriendo: `docker compose -f docker-compose.vps.yaml ps` y
-   `docker logs evo_sixserver`.
+   `docker compose -f docker-compose.vps.yaml logs sixserver`.
 2. `SIXSERVER_ADMIN_URL` mal escrita. Debe usar el nombre del servicio, no `localhost`:
    `https://sixserver:8191` (el puerto 8191 no esta publicado, solo existe en `evo_net`).
-3. Contrasena o usuario distintos de `admin6.yaml` (`AdminUser` / `AdminPassword`): Sixserver
-   responde 401 y la web lo muestra como 502. Comparar `.env` con `admin6.yaml` (y recrear
-   `evo-next` si cambiaste `.env`).
+3. Credenciales distintas entre `evo-next` y Sixserver: ambos las toman de las mismas variables
+   del `.env` (`SIXSERVER_ADMIN_USER` / `SIXSERVER_ADMIN_PASSWORD`), asi que solo divergen si
+   cambiaste el `.env` y recreaste uno de los dos servicios. Sixserver responde 401 y la web lo
+   muestra como 502. Recrea ambos: `docker compose -f docker-compose.vps.yaml up -d sixserver evo-next`.
+   Si ves que Sixserver usa el valor del YAML (`admin` / `yourpassword`), comprueba en su log la
+   linea `admin6.yaml: overridden from environment: AdminPassword, AdminUser`.
 4. TLS: el certificado de Sixserver es autofirmado; ver abajo.
 5. `evo-next` y `sixserver` no comparten red (solo si cambiaste el compose; ambos deben estar en
    `evo_net`).
@@ -51,7 +54,7 @@ autofirmado). Si la imagen de `evo-next` no incluye `curl`, usa otro contenedor 
 docker run --rm --network <proyecto>_evo_net curlimages/curl -sk -o /dev/null -w '%{http_code}\n' https://sixserver:8191/
 ```
 
-El nombre de la red lo da `docker network ls` (prefijo del directorio del proyecto).
+El nombre de la red lo da `docker network ls` (prefijo: `COMPOSE_PROJECT_NAME` o el nombre del directorio del repositorio).
 
 ## 501 "restart is not configured"
 
@@ -90,7 +93,7 @@ puertos del compose y cierralo en el firewall. Solo `evo-next` lo usa, por la re
 Sintoma: los jugadores conectan al servidor pero no pueden establecer partidos entre ellos, o
 la prueba UDP da timeout.
 
-1. Contenedor arriba y puertos enlazados: `docker logs evo_stun` debe mostrar
+1. Contenedor arriba y puertos enlazados: `docker compose -f docker-compose.vps.yaml logs evo-stun` debe mostrar
    `stun listening` para los puertos 3478 y 3479. Si dice `STUN_PUBLIC_IP is required` o
    `is not an IPv4 address`, corrige `STUN_PUBLIC_IP` en `.env` y recrea.
 2. Firewall: abre **UDP** 3478-3479 (TCP no sirve). Comprueba tambien el firewall del proveedor.
@@ -120,16 +123,23 @@ existentes exige volcar y restaurar la base de datos.
 
 ## Las migraciones fallan al arrancar
 
-Sintoma: `evo_next` se reinicia en bucle; `docker logs evo_next` muestra `fatal: ...` con un
+Sintoma: `evo-next` se reinicia en bucle; `docker compose -f docker-compose.vps.yaml logs evo-next` muestra `fatal: ...` con un
 error de migracion o de conexion.
 
-- **No conecta:** `DATABASE_URL` incorrecta (host debe ser `db`, no `localhost`; contrasena con
-  caracteres especiales sin codificar; usuario/base distintos de `pes6`). Probar:
-  `docker exec evo_db mysql -upes6 -p'<PES6_PASS>' pes6 -e 'select 1'`.
+- **No conecta:** la `DATABASE_URL` (construida con `MYSQL_*` o `EVO_NEXT_DATABASE_URL`)
+  es incorrecta: el host debe ser `db`, no `localhost`; la contrasena no debe tener caracteres que
+  requieran codificacion en una URL (usa `openssl rand -hex 24`); y el usuario, la contrasena y
+  la base deben ser los que **ya existen en el volumen** (`MYSQL_*` solo se aplican al crear
+  el volumen; ver [deploy-vps.md](deploy-vps.md#14-actualizar-un-despliegue-existente)). Probar
+  con el usuario de aplicacion, sin escribir la contrasena en el shell:
+  `docker compose -f docker-compose.vps.yaml exec db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "select 1"'`
+  (si falla aqui, el problema esta en MySQL y no en `evo-next`; este comando usa el valor del
+  contenedor, que puede diferir del de la base si cambiaste `.env` despues de crear el volumen).
 - **MySQL aun no listo:** el compose espera al `healthcheck` de `db`; si lo cambiaste, reinicia
   `evo-next`.
-- **Esquema legacy no cargado:** `setup/dbinit.sql` no se importo (el compose VPS no lo hace
-  solo). Ver [deploy-vps.md](deploy-vps.md#9-base-de-datos-esquema-inicial).
+- **Esquema legacy no cargado:** `setup/dbinit.sql` se importa unicamente en un volumen nuevo
+  (MySQL ignora `docker-entrypoint-initdb.d` si el directorio de datos ya tiene contenido); en una base ya creada hay que cargarlo a mano.
+  Ver [deploy-vps.md](deploy-vps.md#7-base-de-datos-esquema-inicial).
 - **Permisos:** el usuario de `DATABASE_URL` debe poder `CREATE TABLE` en la base.
 - **Version de MySQL:** las migraciones estan escritas para MySQL 5.7.
 - Las migraciones solo avanzan. No edites a mano las tablas `evo_*` ni la tabla de control
@@ -151,7 +161,7 @@ Para CSV: la cabecera debe contener `team_index` y `name`
 (`CSV header must contain team_index and name`). Para JSON: `teams` es obligatorio. Los indices
 deben ser enteros de 0 a 2147483647 y `kind` debe ser `club` o `national`.
 
-Si el proxy de CloudPanel rechaza la subida antes de llegar a `evo_next` (413 de Nginx con el
+Si el proxy de CloudPanel rechaza la subida antes de llegar a `evo-next` (413 de Nginx con el
 HTML del proxy), aumenta `client_max_body_size` del sitio a 5 MB o mas (No verificado en
 CloudPanel).
 
@@ -166,14 +176,15 @@ La pantalla de lobbies espera hasta 90 s (30 consultas cada 3 s) a que `evo_lobb
 coincida con `evo_lobbies`. Luego muestra "El servidor no respondio con la nueva configuracion
 en 90 segundos". Causas:
 
-1. Sixserver **no volvio**: `docker logs evo_sixserver --tail 100` y `docker ps`. Si el
+1. Sixserver **no volvio**: `docker compose -f docker-compose.vps.yaml logs sixserver --tail 100` y `docker ps`. Si el
    contenedor esta detenido, `docker compose -f docker-compose.vps.yaml up -d sixserver`.
    Revisa la politica de reinicio: el servicio debe tener `restart: unless-stopped` (lo trae
    el compose); si lo arrancaste con otro `docker run` sin `--restart`, Docker no lo
    levanta y la web espera para siempre.
 2. Sixserver volvio pero **fallo al leer la base de datos** y uso el YAML: busca en su log
-   `Lobbies: using N lobbies from yaml` en lugar de `from db`. Revisa las credenciales `DB:`
-   de `sixserver.yaml` y que existan las tablas `evo_lobbies` (las crea `evo-next` al migrar).
+   `Lobbies: using N lobbies from yaml` en lugar de `from db`. Revisa que `MYSQL_DATABASE`, `MYSQL_USER` y `MYSQL_PASSWORD` del `.env`
+   sean los de la base real (Sixserver las recibe como `EVO_DB_*`; el log nombra la clave
+   sobrescrita `DB`, nunca su valor) y que existan las tablas `evo_lobbies` (las crea `evo-next` al migrar).
 3. Tardo mas de 90 s en arrancar (maquina lenta): recarga la pagina; el estado se refresca.
 4. El reinicio nunca se pidio (la peticion dio 502/501): mira el mensaje de error de la
    pantalla y las secciones anteriores.
@@ -201,5 +212,35 @@ puede ir atrasado y, si Sixserver cayo, no se pone a cero. No es un fallo de la 
 El enlazador corre cada `LINKER_INTERVAL_SECS` (60 s por defecto). Para enlazar, el partido de
 Sixserver debe ser 1v1 terminado, entre los dos jugadores del partido pendiente, sin enlazar a
 otro partido y posterior al instante de referencia; en eliminatoria los empates se ignoran.
-Mientras tanto se puede cargar el resultado a mano. `docker logs evo_next` registra los fallos
+Mientras tanto se puede cargar el resultado a mano. `docker compose -f docker-compose.vps.yaml logs evo-next` registra los fallos
 por partido.
+
+## Compose no arranca: "required variable ... is missing a value"
+
+Falta una variable obligatoria en `.env` (`MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`,
+`MYSQL_PASSWORD`, `SIXSERVER_ADMIN_USER`, `SIXSERVER_ADMIN_PASSWORD`, `STUN_PUBLIC_IP`). El
+mensaje nombra la variable. Comprueba que `.env` esta junto a `docker-compose.vps.yaml` (compose
+no lo busca en el directorio desde el que lanzas el comando) y valida con
+`docker compose -f docker-compose.vps.yaml config -q`.
+
+## "Access denied" tras cambiar las contrasenas en `.env`
+
+`MYSQL_ROOT_PASSWORD`, `MYSQL_USER`, `MYSQL_PASSWORD` y `MYSQL_DATABASE` solo los lee MySQL al
+inicializar un directorio de datos vacio. Cambiarlos en `.env` despues no modifica la base: los
+servicios (Sixserver, `evo-next`, cron) recibiran la contrasena nueva y MySQL seguira esperando
+la antigua. Vuelve al valor original, o cambia la contrasena dentro de MySQL (`ALTER USER`) y
+despues el `.env`, y recrea los servicios (`up -d`).
+
+## El cron del sitio legacy no hace nada
+
+1. `docker compose -f docker-compose.vps.yaml exec web pgrep -a cron` debe listar el demonio
+   (el `healthcheck` de `web` lo comprueba).
+2. Ejecuta un script a mano: `docker compose -f docker-compose.vps.yaml exec web php /var/www/cron/setDisconnects.php`.
+   Un `Access denied for user ...` significa credenciales distintas de las de la base (ver
+   arriba); `Failed opening required '/config.php'` indica una imagen antigua sin
+   `docker/cli-docroot.php` (reconstruye con `up -d --build web`).
+3. Los scripts van con `> /dev/null`: sus errores no se guardan. Los logs de aplicacion estan en
+   `/var/www/html/log/` dentro del contenedor.
+4. `maintenance.sh` no puede reiniciar Sixserver (ver
+   [operations.md](operations.md#cron-del-sitio-legacy)).
+

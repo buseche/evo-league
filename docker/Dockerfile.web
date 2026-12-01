@@ -1,3 +1,10 @@
+# The site and the cron scripts are baked in only when the build provides named contexts
+# "site" and "cron" (docker-compose.vps.yaml maps them to the repo's ./http and ./cron, so
+# nothing is mounted from the host). Without them these stages are empty and the COPY below
+# is a no-op copy: the local compose mounts the same directories over /var/www instead.
+FROM scratch AS site
+FROM scratch AS cron
+
 FROM php:5.5-apache
 
 # ── Patch Debian Jessie (EOL) repos to the historical mirrors ────────────────
@@ -25,6 +32,14 @@ RUN apt-get update && \
 
 # ── Copy custom php.ini (timezone + error reporting) ─────────────────────────
 COPY php.ini /usr/local/etc/php/php.ini
+COPY cli-docroot.php /usr/local/etc/php/cli-docroot.php
+
+# ── Site and cron scripts (only when built with the "site" / "cron" contexts) ─────────────
+# A bind-mounted RUN instead of COPY --from: BuildKit reused a cached COPY layer built from
+# the empty stage for the real context (and the other way round), baking the wrong files.
+RUN --mount=type=bind,from=site,target=/src/site \
+    --mount=type=bind,from=cron,target=/src/cron \
+    cp -a /src/site/. /var/www/html/ && cp -a /src/cron/. /var/www/cron/
 
 # ── Install crontab ──────────────────────────────────────────────────────────
 COPY crontab /etc/cron.d/evo-league

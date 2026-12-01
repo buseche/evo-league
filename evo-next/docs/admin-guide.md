@@ -1,7 +1,7 @@
 # Guia del administrador
 
 Para ver el menu de administracion la cuenta necesita una fila en `weblm_admin` con
-`admin_full = 'yes'` (ver [deploy-vps.md](deploy-vps.md#12-primera-cuenta-de-administrador)).
+`admin_full = 'yes'` (ver [deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador)).
 Las pantallas estan en `/admin/tournaments`, `/admin/patches`, `/admin/lobbies` y
 `/admin/branding`. Un usuario sin rol recibe 403 "administrator access required" en la API.
 

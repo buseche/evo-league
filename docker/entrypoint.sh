@@ -28,6 +28,18 @@ if [ "$APACHE_PORT" != "80" ]; then
     echo "[entrypoint] Apache configured to listen on port ${APACHE_PORT}"
 fi
 
+# ── Hand the DB settings to cron ─────────────────────────────────────────────
+# cron jobs do not inherit the container environment, so the crontab's BASH_ENV points to
+# this root-only file. Without it the cron scripts would silently fall back to the defaults.
+CRON_ENV=/usr/local/etc/evo-cron-env.sh
+: > "$CRON_ENV"
+chmod 600 "$CRON_ENV"
+for var in EVO_DB_HOST EVO_DB_NAME EVO_DB_USER EVO_DB_PASSWORD TZ; do
+    if [ -n "${!var}" ]; then
+        printf 'export %s=%q\n' "$var" "${!var}" >> "$CRON_ENV"
+    fi
+done
+
 # ── Start cron in the background ─────────────────────────────────────────────
 service cron start
 echo "[entrypoint] cron started"

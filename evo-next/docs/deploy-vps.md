@@ -16,7 +16,9 @@ comandos de compilacion y arranque de `evo-next` y `evo-stun` se probaron con Do
 - VPS Debian 12 / Ubuntu 22.04 o superior, arquitectura x86_64 (los servicios `db`, `web` y
   `phpmyadmin` fuerzan `platform: linux/amd64`). Memoria sugerida: 2 GB o mas, porque compilar
   Rust consume memoria (No verificado el minimo exacto).
-- Docker Engine y el plugin Compose v2 (`docker compose`, no `docker-compose`):
+- Docker Engine y el plugin Compose v2 (`docker compose`, no `docker-compose`). Se necesita
+  Compose 2.17 o superior (`additional_contexts` para la imagen del cron legacy; probado con
+  2.35.1, No verificado el minimo exacto):
 
   ```bash
   docker --version
@@ -58,236 +60,176 @@ sudo ufw enable
 ```
 
 Aviso: Docker inserta sus propias reglas de iptables y puede saltarse `ufw` para los puertos
-publicados. Por eso el compose VPS publica la web, phpMyAdmin y la web legacy solo en
-`127.0.0.1`. No cambies esos `127.0.0.1:` a `0.0.0.0`.
+publicados. Por eso el compose VPS publica `evo-next` y phpMyAdmin (opcional) solo en `127.0.0.1`, y la
+web legacy no publica nada. No cambies `EVO_NEXT_BIND` ni `PHPMYADMIN_BIND` a `0.0.0.0`.
 
 ## 3. Clonar el repositorio
 
-El compose VPS tiene rutas **absolutas** en tres servicios (ver siguiente seccion), asi que
-conviene decidir la ruta antes de clonar. Por defecto el archivo asume
-`/home/bucketcode-pes6/evo-league-master/evo-league-master`.
+Clona donde quieras: `docker-compose.vps.yaml` usa solo rutas **relativas a si mismo**
+(contextos de construccion `./Sixserver`, `./evo-next`, `./evo-next/stun`, `./docker`,
+`./http`, `./cron` y el montaje `./setup`), de modo que el stack se localiza solo desde el
+directorio del clon. No hay rutas absolutas que editar.
 
 ```bash
-sudo mkdir -p /home/bucketcode-pes6/evo-league-master
-cd /home/bucketcode-pes6/evo-league-master
-git clone https://github.com/buseche/evo-league.git evo-league-master
-cd evo-league-master
+git clone https://github.com/buseche/evo-league.git
+cd evo-league
 git checkout <rama-o-tag-a-desplegar>
 ```
 
-Si prefieres otra ruta, clona alli y edita las rutas como se indica abajo.
+Los comandos de esta guia se ejecutan desde la raiz del clon. Compose lee el archivo `.env`
+que esta junto al compose (no el del directorio desde donde lanzas el comando), asi que
+tambien funciona con `docker compose -f /ruta/al/clon/docker-compose.vps.yaml ...` desde otro
+directorio (verificado).
 
-## 4. Rutas absolutas del compose VPS
+## 4. Que contiene el stack
 
-`docker-compose.vps.yaml` fija estas rutas del servidor original (usuario `bucketcode-pes6`):
-
-| Servicio | Clave | Valor en el archivo |
+| Servicio | Funcion | Puertos publicados |
 |---|---|---|
-| `web` | `build.context` | `/home/bucketcode-pes6/evo-league-master/evo-league-master/docker` |
-| `web` | `volumes` | `/home/bucketcode-pes6/htdocs/pes6.bucketcode.net:/var/www/html` y `.../evo-league-master/evo-league-master/cron:/var/www/cron` |
-| `sixserver` | `build.context` | `/home/bucketcode-pes6/evo-league-master/evo-league-master/Sixserver` |
-| `sixserver` | `volumes` | `/home/bucketcode-pes6/evo-league-master/evo-league-master/Sixserver/etc/conf:/opt/sixserver/etc/conf` |
+| `db` | MySQL 5.7 | ninguno |
+| `sixserver` | Servidor online de PES6 | `10881`, `20200`-`20203` (TCP) |
+| `evo-stun` | Responder STUN | `3478`, `3479` (UDP) |
+| `evo-next` | Web nueva (API Rust + SPA) | `127.0.0.1:8083` (configurable) |
+| `web` | Sitio PHP legacy **solo como ejecutor de cron** | ninguno |
+| `phpmyadmin` | Administracion de la BD, **opcional** (perfil `tools`) | `127.0.0.1:8082` |
 
-`evo-stun` y `evo-next` usan rutas relativas (`./evo-next/stun`, `./evo-next`).
+El sitio PHP antiguo ya no se expone: `web` no publica puertos ni monta directorios del host.
+Se mantiene encendido porque sus cron (`cron/`) son los que mantienen coherente a Sixserver
+(ver [operations.md](operations.md#cron-del-sitio-legacy)). El sitio y los scripts se copian a
+la imagen desde `./http` y `./cron` al construirla.
 
-Consecuencias:
-
-- Si clonas en otra ruta y no editas el archivo, Docker construye `sixserver` con el codigo de
-  la ruta absoluta (que puede no existir o ser una copia **sin** el parche de lobbies
-  `lobbies_db.py`) mientras que `evo-next` se construye desde tu clon. Sustituye el prefijo
-  `/home/bucketcode-pes6/evo-league-master/evo-league-master` por tu ruta de clon en las
-  lineas de `sixserver` (context y volumen `etc/conf`).
-- El servicio `web` (PHP legacy) monta ademas
-  `/home/bucketcode-pes6/htdocs/pes6.bucketcode.net` como `/var/www/html`: ese directorio es
-  el docroot del sitio PHP en el servidor original. Si no vas a usar el sitio legacy, puedes
-  no levantarlo (ver seccion 10, comando sin `web`).
+La configuracion de Sixserver ya no se monta desde el repositorio: la imagen trae los valores
+por defecto de `Sixserver/etc/conf/*.yaml` y el compose los sobrescribe con variables de
+entorno `EVO_*` tomadas del `.env` (credenciales de la base de datos, IP anunciada y
+credenciales de administracion). Con ninguna variable definida, Sixserver se comporta
+exactamente como antes (es lo que ocurre en `docker-compose.yaml`, el compose local).
+Nunca se escribe ningun valor secreto en el log; solo los nombres de las claves sobrescritas.
 
 ## 5. Generar secretos
 
-Genera valores aleatorios fuertes (hexadecimal, sin caracteres que haya que escapar en una URL
-ni en YAML):
+Genera valores aleatorios fuertes en hexadecimal: la contrasena de MySQL se inserta en una URL
+(`DATABASE_URL` de `evo-next`) y no debe contener caracteres que requieran codificacion
+(`@ : / # % ?`). Con `openssl rand -hex` nunca los tiene.
 
 ```bash
-openssl rand -hex 24   # contrasena root de MySQL
-openssl rand -hex 24   # contrasena del usuario pes6 de MySQL
-openssl rand -hex 24   # AdminPassword de Sixserver
+openssl rand -hex 24   # MYSQL_ROOT_PASSWORD
+openssl rand -hex 24   # MYSQL_PASSWORD
+openssl rand -hex 24   # SIXSERVER_ADMIN_PASSWORD
 ```
 
 Guardalos en un gestor de contrasenas. No los pegues en el chat ni los subas al repositorio.
 
-## 6. Contrasenas de la base de datos (docker-compose.vps.yaml)
-
-El servicio `db` **no** lee variables de entorno: las contrasenas estan escritas en el
-archivo y hay que editarlas. Valores originales a sustituir:
-
-| Valor original | Donde aparece | Sustituir por |
-|---|---|---|
-| `CHANGE_THIS_ROOT_PASS` | `MYSQL_ROOT_PASSWORD` **y** en el `healthcheck` (`-pCHANGE_THIS_ROOT_PASS`) | contrasena root generada |
-| `LATAMeSportsPES6` | `MYSQL_PASSWORD` | contrasena del usuario `pes6` generada |
+## 6. Variables de entorno (`.env`)
 
 ```bash
-# desde la raiz del repositorio; sed reemplaza todas las apariciones
-sed -i 's/CHANGE_THIS_ROOT_PASS/<ROOT_PASS>/g; s/LATAMeSportsPES6/<PES6_PASS>/' docker-compose.vps.yaml
-grep -n 'ROOT_PASS\|MYSQL_PASSWORD' docker-compose.vps.yaml
+cp .env.example .env
+chmod 600 .env
+${EDITOR:-nano} .env
 ```
 
-Importante:
+`.env.example` documenta cada variable. `.env` esta en `.gitignore` (solo se versiona
+`.env.example`). Resumen:
 
-- No commitees este archivo con las contrasenas reales. Trabaja sobre una copia local o usa
-  `git update-index --skip-worktree docker-compose.vps.yaml` (No verificado en tu flujo de trabajo).
-- Base de datos: `pes6`, usuario: `pes6` (`MYSQL_DATABASE`, `MYSQL_USER`). Debe coincidir con
-  la configuracion de Sixserver (seccion 7) y con `EVO_NEXT_DATABASE_URL` (seccion 8).
-- **MySQL 5.7 es obligatorio.** Con MySQL 8, Sixserver falla porque `rank` es palabra
-  reservada (se usa como nombre de columna sin entrecomillar en
-  `Sixserver/lib/fiveserver/data6.py`, por ejemplo `sp.rank`). No cambies la imagen
-  `mysql:5.7`.
-
-## 7. Configurar Sixserver
-
-Los archivos estan en `Sixserver/etc/conf/` y se montan en el contenedor como
-`/opt/sixserver/etc/conf` (editables sin reconstruir la imagen; reinicia el contenedor para
-aplicar cambios).
-
-### `sixserver.yaml`
-
-Valores del repositorio vs. valores que necesitas en el VPS:
-
-| Clave | En el repositorio | En el VPS |
-|---|---|---|
-| `ServerIP` | `auto` (detecta la IP via `IpDetectUri`, `http://mapote.com/cgi-bin/ip.py`) | `<IP_DEL_VPS>` explicita; la deteccion automatica depende de un sitio externo |
-| `DB.name` | `evo` | `pes6` (el `MYSQL_DATABASE` del compose VPS) |
-| `DB.user` | `changeme` | `pes6` |
-| `DB.password` | `changeme` | `<PES6_PASS>` |
-| `DB.readServers` / `writeServers` | `[db]` | `[db]` (sin cambios) |
-
-```yaml
-ServerIP: <IP_DEL_VPS>
-DB:
-    name: pes6
-    user: pes6
-    password: <PES6_PASS>
-    readServers: [db]
-    writeServers: [db]
-```
-
-La lista `Lobbies:` del YAML solo se usa como respaldo si la tabla `evo_lobbies` esta vacia o
-no existe (ver [configuration.md](configuration.md)).
-
-### `admin6.yaml`
-
-| Clave | En el repositorio | En el VPS |
-|---|---|---|
-| `AdminPort` | `8191` | sin cambios (**no publicar**) |
-| `AdminUser` | `admin` | `admin` (o el que elijas; debe coincidir con `SIXSERVER_ADMIN_USER`) |
-| `AdminPassword` | `yourpassword` | `<ADMIN_PASS>`. **Nunca dejar `yourpassword`.** |
-
-```bash
-sed -i 's/^AdminPassword:.*/AdminPassword: <ADMIN_PASS>/' Sixserver/etc/conf/admin6.yaml
-grep -n 'AdminPassword' Sixserver/etc/conf/admin6.yaml
-```
-
-Estos archivos viven dentro del repositorio: no los subas con las credenciales reales.
-
-## 8. Variables de entorno (`.env`)
-
-`docker-compose.vps.yaml` pide o admite exactamente estas variables (compose lee un archivo
-`.env` en el directorio del proyecto):
-
-| Variable | Obligatoria | Uso |
-|---|---|---|
-| `STUN_PUBLIC_IP` | Si (`${STUN_PUBLIC_IP:?...}`) | IPv4 publica que `evo-stun` anuncia: `<IP_DEL_VPS>` |
-| `EVO_NEXT_DATABASE_URL` | Si (`${EVO_NEXT_DATABASE_URL:?...}`) | URL de MySQL para `evo-next`; se pasa como `DATABASE_URL` |
-| `SIXSERVER_ADMIN_URL` | No (vacio por defecto) | `https://sixserver:8191` |
-| `SIXSERVER_ADMIN_USER` | No | `AdminUser` de `admin6.yaml` |
-| `SIXSERVER_ADMIN_PASSWORD` | No | `AdminPassword` de `admin6.yaml` |
-| `SIXSERVER_ADMIN_TLS_INSECURE` | No (`false`) | `true` para el certificado autofirmado de Sixserver |
-
-Las tres `SIXSERVER_ADMIN_*` (URL, USER, PASSWORD) deben estar definidas **juntas**; si falta
-alguna, el reinicio desde el panel queda deshabilitado (el servidor responde 501).
-
-```bash
-umask 077
-cat > .env <<ENV
-STUN_PUBLIC_IP=<IP_DEL_VPS>
-EVO_NEXT_DATABASE_URL=mysql://pes6:<PES6_PASS>@db:3306/pes6
-SIXSERVER_ADMIN_URL=https://sixserver:8191
-SIXSERVER_ADMIN_USER=admin
-SIXSERVER_ADMIN_PASSWORD=<ADMIN_PASS>
-SIXSERVER_ADMIN_TLS_INSECURE=true
-ENV
-ls -l .env   # debe ser -rw------- (600)
-```
+| Variable | Obligatoria | Por defecto | Uso |
+|---|---|---|---|
+| `MYSQL_ROOT_PASSWORD` | Si | - | Contrasena root de MySQL (solo `db`). |
+| `MYSQL_DATABASE` | Si | - | Nombre de la base de datos. |
+| `MYSQL_USER`, `MYSQL_PASSWORD` | Si | - | Usuario de aplicacion: lo usan Sixserver, `evo-next` y los cron. |
+| `SIXSERVER_ADMIN_USER`, `SIXSERVER_ADMIN_PASSWORD` | Si | - | Credenciales de la API de administracion de Sixserver (8191, no publicada); `evo-next` las usa para reiniciar. |
+| `STUN_PUBLIC_IP` | Si | - | IPv4 publica que anuncia `evo-stun`. |
+| `SIXSERVER_PUBLIC_IP` | No | `STUN_PUBLIC_IP` | IP que Sixserver anuncia a los clientes. |
+| `SIXSERVER_PORT_GAME`, `_MAIN`, `_MENU`, `_LOGIN`, `_LOGIN_WE` | No | `10881`, `20200`-`20203` | Solo el puerto del **host**; los clientes llevan los del contenedor fijos. |
+| `STUN_PORT_1`, `STUN_PORT_2` | No | `3478`, `3479` | Puertos UDP del host. |
+| `EVO_NEXT_BIND` | No | `127.0.0.1:8083` | Direccion:puerto del host para `evo-next`. |
+| `COOKIE_SECURE` | No | `true` | `false` solo para probar por `http://` directo. |
+| `AUTO_APPROVE`, `SESSION_TTL_HOURS`, `LINKER_INTERVAL_SECS` | No | `true`, `168`, `60` | Ver [configuration.md](configuration.md). |
+| `EVO_NEXT_DATABASE_URL` | No | construida con `MYSQL_*` | URL completa si la contrasena exige codificacion. |
+| `SIXSERVER_ADMIN_URL` | No | `https://sixserver:8191` | URL interna de la API de administracion. |
+| `SIXSERVER_ADMIN_TLS_INSECURE` | No | `true` | Acepta el certificado autofirmado de Sixserver. |
+| `PHPMYADMIN_BIND` | No | `127.0.0.1:8082` | Solo con `--profile tools`. |
+| `TZ` | No | `UTC` | Zona horaria de `db`, `sixserver` y `web`. |
+| `COMPOSE_PROJECT_NAME` | No | nombre del directorio | Prefijo de volumenes y red. |
 
 Notas:
 
-- El host de la URL es `db` (nombre del servicio en la red `evo_net`), puerto 3306.
-- Si la contrasena tuviera caracteres especiales (`@`, `/`, `:`, `#`), hay que codificarla en
-  la URL; con `openssl rand -hex` no hace falta.
+- Si falta una variable obligatoria, `docker compose` se niega a continuar con un mensaje del
+  tipo `required variable MYSQL_PASSWORD is missing a value: set MYSQL_PASSWORD in .env`
+  (verificado). Para comprobar el archivo sin arrancar nada:
+  `docker compose -f docker-compose.vps.yaml config -q`.
 - `SIXSERVER_ADMIN_TLS_INSECURE=true` es aceptable **solo** porque el trafico va por la red
   privada de compose hacia `sixserver:8191`. La clave TLS de `Sixserver/etc/keys` es publica y
   esta expirada.
-- El `.gitignore` del repositorio **no** excluye `.env`: no lo agregues con `git add`.
-- `COOKIE_SECURE` no se pasa en el compose VPS, asi que vale `true` por defecto: la sesion
-  solo funciona sobre HTTPS (el proxy de CloudPanel). Probar la web por `http://` directo
-  no mantendra la sesion.
-- Para cambiar `AUTO_APPROVE`, `SESSION_TTL_HOURS` o `LINKER_INTERVAL_SECS` hay que agregarlas
-  al bloque `environment` de `evo-next` en el compose (ver [configuration.md](configuration.md)).
+- `COOKIE_SECURE` vale `true` por defecto: la sesion solo funciona sobre HTTPS (el proxy de
+  CloudPanel). Probar la web por `http://` directo no mantiene la sesion salvo que lo pongas a
+  `false`.
+- `MYSQL_DATABASE`, `MYSQL_USER` y las dos contrasenas de MySQL solo se aplican **al crear el
+  volumen de datos**. Ver "Actualizar un despliegue existente".
+- El `.env` no debe llevar comillas ni espacios alrededor del `=`.
 
-Comprobar que el compose es valido (no imprime nada si esta bien):
+## 7. Base de datos: esquema inicial
+
+`./setup` se monta en `/docker-entrypoint-initdb.d` del contenedor `db`. MySQL ejecuta esos
+scripts **solo cuando el directorio de datos esta vacio** (volumen nuevo): en el primer
+arranque se carga `setup/dbinit.sql` (esquema legacy) sobre `MYSQL_DATABASE`. En
+una base ya inicializada se ignora y **no** se vuelve a ejecutar (ni sobrescribe nada).
+
+Comprobar tras el primer arranque (seccion 8):
 
 ```bash
-docker compose -f docker-compose.vps.yaml config -q
+docker compose -f docker-compose.vps.yaml exec db sh -c \
+  'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SHOW TABLES"' | head
 ```
 
-## 9. Base de datos: esquema inicial
-
-El compose VPS **no** monta `setup/` en `docker-entrypoint-initdb.d`, asi que el esquema legacy
-se carga a mano la primera vez. `setup/dbinit.sql` no incluye `CREATE DATABASE` ni `USE`:
-indica la base de datos en el comando.
+Si el volumen ya existia pero vacio de esquema, carga el esquema a mano:
 
 ```bash
-docker compose -f docker-compose.vps.yaml up -d db
-# esperar a "healthy":
-docker compose -f docker-compose.vps.yaml ps db
-
-docker exec -i evo_db mysql -uroot -p'<ROOT_PASS>' pes6 < setup/dbinit.sql
-docker exec evo_db mysql -uroot -p'<ROOT_PASS>' pes6 -e 'SHOW TABLES' | head
+docker compose -f docker-compose.vps.yaml exec -T db sh -c \
+  'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < setup/dbinit.sql
 ```
 
 Las migraciones de `evo-next` (`evo-next/backend/migrations/0001` a `0005`, tablas `evo_*`) se
-aplican **solas** al arrancar el contenedor `evo-next`; no hay que ejecutarlas a mano. Solo
-avanzan (no hay migraciones de vuelta atras).
+aplican **solas** al arrancar `evo-next`; no hay que ejecutarlas a mano. Solo avanzan (no hay
+migraciones de vuelta atras).
 
 `dbinit.sql` inserta una cuenta legacy `Admin` (player 1, tambien en `weblm_admin`) cuya
-contrasena se desconoce: no la uses; crea tu propia cuenta (seccion 12).
+contrasena se desconoce: no la uses; crea tu propia cuenta (seccion 10).
 
-## 10. Construir y levantar
+**MySQL 5.7 es obligatorio.** Con MySQL 8, Sixserver falla porque `rank` es palabra
+reservada (se usa como nombre de columna sin entrecomillar en
+`Sixserver/lib/fiveserver/data6.py`, por ejemplo `sp.rank`). No cambies la imagen
+`mysql:5.7`.
+
+## 8. Construir y levantar
 
 ```bash
 docker compose -f docker-compose.vps.yaml up -d --build
 docker compose -f docker-compose.vps.yaml ps
 ```
 
-La primera compilacion de Rust (imagenes `evo-next` y `evo-stun`) tarda varios minutos.
+La primera compilacion de Rust (imagenes `evo-next` y `evo-stun`) tarda varios minutos. Con un
+volumen nuevo, `db` carga `setup/dbinit.sql` antes de pasar a `healthy`; el resto de servicios
+esperan a ese estado.
 
-Si no vas a usar el sitio PHP legacy (`web`) ni phpMyAdmin:
+No omitas `web` aunque no uses el sitio PHP antiguo: es el ejecutor de los cron que Sixserver
+necesita (ver [operations.md](operations.md#cron-del-sitio-legacy)). phpMyAdmin no arranca salvo
+que lo pidas con el perfil `tools`:
 
 ```bash
-docker compose -f docker-compose.vps.yaml up -d --build db sixserver evo-stun evo-next
+docker compose -f docker-compose.vps.yaml --profile tools up -d phpmyadmin
 ```
 
 Verificar arranque:
 
 ```bash
-docker logs evo_next --tail 20      # debe mostrar "listening on 0.0.0.0:8090"
-docker logs evo_stun --tail 5       # "stun listening" en 3478 y 3479
-docker logs evo_sixserver --tail 30
-curl -s http://127.0.0.1:8083/api/health
+docker compose -f docker-compose.vps.yaml logs evo-next --tail 20      # debe mostrar "listening on 0.0.0.0:8090"
+docker compose -f docker-compose.vps.yaml logs evo-stun --tail 5       # "stun listening" en 3478 y 3479
+docker compose -f docker-compose.vps.yaml logs sixserver --tail 30
+docker compose -f docker-compose.vps.yaml exec sixserver grep -i 'overridden\|Lobbies' /var/log/sixserver/sixserver.log
+curl -s http://127.0.0.1:8083/api/health   # o el puerto de EVO_NEXT_BIND
 ```
 
 La ultima orden devuelve `{"ok":true,"data":{"db":true,"status":"ok"}}` (comprobado con la imagen real).
 
-## 11. Proxy inverso en CloudPanel
+## 9. Proxy inverso en CloudPanel
 
 **No verificado** (depende de la version de CloudPanel; los nombres de menus pueden variar).
 
@@ -305,7 +247,7 @@ clientes. Sin proxy de confianza esa cabecera es falsificable.
 El puerto `8083` solo escucha en `127.0.0.1`, por lo que la web **no** es accesible desde fuera
 sin pasar por el proxy.
 
-## 12. Primera cuenta de administrador
+## 10. Primera cuenta de administrador
 
 1. Abre `https://<DOMINIO>/register` y crea tu cuenta. Necesitas el **serial de PES6** (20
    caracteres alfanumericos) porque el registro calcula el `hash6` de Sixserver. Usuario:
@@ -315,21 +257,23 @@ sin pasar por el proxy.
 2. Averigua tu `player_id`:
 
    ```bash
-   docker exec evo_db mysql -uroot -p'<ROOT_PASS>' pes6 \
-     -e "SELECT player_id, name FROM weblm_players WHERE name = '<TU_USUARIO>'"
+   docker compose -f docker-compose.vps.yaml exec db sh -c \
+     'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" \
+     -e "SELECT player_id, name FROM weblm_players WHERE name = \"<TU_USUARIO>\""'
    ```
 
 3. Concede el rol (`admin_full = 'yes'` es lo que `evo-next` comprueba; `admin_ban` y
    `mod_full` quedan por defecto en `no`):
 
    ```bash
-   docker exec evo_db mysql -uroot -p'<ROOT_PASS>' pes6 \
-     -e "INSERT INTO weblm_admin (player_id, admin_full) VALUES (<PLAYER_ID>, 'yes')"
+   docker compose -f docker-compose.vps.yaml exec db sh -c \
+     'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" \
+     -e "INSERT INTO weblm_admin (player_id, admin_full) VALUES (<PLAYER_ID>, \"yes\")"'
    ```
 
 4. Cierra sesion y vuelve a entrar: aparece el menu de administracion.
 
-## 13. Archivo hosts de los jugadores
+## 11. Archivo hosts de los jugadores
 
 Los clientes de PES6 encuentran el servidor por nombre de host. Cada jugador agrega estas
 lineas a su archivo `hosts` (en Windows: `C:\Windows\System32\drivers\etc\hosts`, como
@@ -345,7 +289,7 @@ mencionaba un `http/files/hosts.txt` que **no existe** en este repo, aunque `htt
 enlaza); la segunda, de `evo-next/stun/README.md`. **No verificado** en un cliente real que no
 hagan falta otros nombres de host.
 
-## 14. Lista de comprobacion del primer arranque
+## 12. Lista de comprobacion del primer arranque
 
 - [ ] `curl -s http://127.0.0.1:8083/api/health` responde `ok` y la web carga por HTTPS.
 - [ ] Puedes iniciar sesion con tu cuenta y ves el menu de administracion.
@@ -353,7 +297,7 @@ hagan falta otros nombres de host.
       [admin-guide.md](admin-guide.md).
 - [ ] Administracion > Lobbies: usa "Importar lobbies actuales" (si la lista esta vacia
       y Sixserver los reporto) o crea los tuyos, y pulsa "Aplicar cambios (reiniciar servidor)". El reinicio desconecta a todos.
-- [ ] Tras el reinicio, `docker logs evo_sixserver --tail 50` no muestra errores y la lista
+- [ ] Tras el reinicio, `docker compose -f docker-compose.vps.yaml logs sixserver --tail 50` no muestra errores y la lista
       activa coincide con la configurada.
 - [ ] Crea un torneo de prueba y sortealo.
 - [ ] Desde un PC con el `hosts` modificado, PES6 conecta, hace login y ve los lobbies.
@@ -362,19 +306,73 @@ hagan falta otros nombres de host.
       [troubleshooting.md](troubleshooting.md#stun-no-responde)).
 - [ ] Haz un primer respaldo (ver [operations.md](operations.md#respaldos)).
 
-## 15. Endurecimiento posterior a la instalacion
+## 13. Endurecimiento posterior a la instalacion
 
-- [ ] `AdminPassword` de `admin6.yaml` distinto de `yourpassword`; la misma contrasena en
-      `SIXSERVER_ADMIN_PASSWORD`.
-- [ ] Contrasenas de MySQL sustituidas (`CHANGE_THIS_ROOT_PASS`, `LATAMeSportsPES6`).
-- [ ] `ss -tlnp` / `docker ps` confirman que 8191, 8190 y 3306 no estan publicados.
-- [ ] phpMyAdmin (127.0.0.1:8082) no expuesto sin autenticacion adicional; usa un tunel SSH
+- [ ] Ningun `CHANGE_ME` queda en `.env`: contrasenas de MySQL y de administracion de
+      Sixserver generadas con `openssl rand -hex 24`.
+- [ ] `docker compose -f docker-compose.vps.yaml ps` y `ss -tlnp` confirman que 8191, 8190,
+      3306 y la web legacy no estan publicados.
+- [ ] phpMyAdmin apagado salvo cuando lo necesites (`--profile tools`) y nunca expuesto sin
+      autenticacion adicional; usa un tunel SSH
       (`ssh -L 8082:127.0.0.1:8082 usuario@<IP_DEL_VPS>`).
-- [ ] `.env` con permisos 600 y fuera del control de versiones; el compose editado no
-      commiteado.
+- [ ] `.env` con permisos 600 y fuera del control de versiones; no hay nada que editar en
+      archivos versionados, asi que `git status` queda limpio.
 - [ ] Firewall activo solo con los puertos de la seccion 2.
 - [ ] Respaldo automatico de la base de datos programado (cron) y restauracion probada.
 - [ ] Docker configurado para arrancar con el sistema (`systemctl enable docker`); los
       contenedores usan `restart: unless-stopped`.
 - [ ] Actualizaciones del sistema operativo y renovacion de Let's Encrypt activas
       (CloudPanel la renueva solo, No verificado).
+
+## 14. Actualizar un despliegue existente
+
+Aplica si ya tenias el stack funcionando con la version anterior de `docker-compose.vps.yaml`
+(rutas absolutas, `db` con base y usuario `pes6`, `sixserver` con el directorio
+`Sixserver/etc/conf` montado y credenciales escritas en el compose y en los YAML).
+
+1. **Respaldo** de la base de datos (ver [operations.md](operations.md#respaldos)).
+2. **Conserva tus datos reutilizando el volumen.** El nombre del volumen era
+   `<proyecto-antiguo>_db_data`. Averigualo con `docker volume ls | grep db_data` y, en el
+   `.env` nuevo, fija `COMPOSE_PROJECT_NAME=<proyecto-antiguo>` (el prefijo, sin `_db_data`).
+   Si no lo haces, compose crea un volumen nuevo y vacio y `db` cargara `dbinit.sql` en una
+   base en blanco (tus datos siguen en el volumen antiguo, pero no se usan).
+3. **Credenciales de MySQL: deben coincidir con las que ya existen en el volumen.** El compose
+   antiguo creo la base `pes6`, el usuario `pes6` y las contrasenas que tu editaste. Pon en el
+   `.env`: `MYSQL_DATABASE=pes6`, `MYSQL_USER=pes6`, `MYSQL_PASSWORD=<la misma de antes>` y
+   `MYSQL_ROOT_PASSWORD=<la misma de antes>`. MySQL no cambia ni crea usuarios sobre un
+   directorio de datos ya existente: si pones valores distintos, `evo-next`, Sixserver y los cron
+   fallaran con "Access denied". (Si prefieres rotarlas, cambia primero las contrasenas dentro
+   de MySQL con `ALTER USER` y despues el `.env`; No verificado en este despliegue.)
+4. **Cambios del esquema inicial:** `./setup` solo se carga en volumenes vacios; en el tuyo no
+   se ejecuta nada. Las migraciones `evo_*` siguen aplicandose solas.
+5. **Sixserver:** pasa a usar el `Sixserver/etc/conf` de la imagen mas las variables `EVO_*`. Lo
+   que antes tenias editado en esos YAML y ahora esta en el `.env`: `ServerIP` (a
+   `SIXSERVER_PUBLIC_IP`, o `STUN_PUBLIC_IP` si es la misma), `DB.*` (a `MYSQL_*`) y
+   `AdminUser` / `AdminPassword` (a `SIXSERVER_ADMIN_USER` / `_PASSWORD`). Restaura los YAML
+   del repositorio a su version original (`git checkout -- Sixserver/etc/conf` si los habias
+   editado) para que `git pull` no choque. Cualquier otra personalizacion que hubieras hecho en
+   ellos (`ServerName`, `Greeting`, `Roster`, ...) ya no se lee desde el host: hay que
+   incorporarla al YAML del repositorio y reconstruir. Un `banned6.yaml` creado por el admin
+   de Sixserver vivia en ese directorio montado y no se conserva (la lista de baneos solo la
+   modifica la API de administracion de Sixserver, que `evo-next` no usa; copia el archivo si
+   existe antes de actualizar: `Sixserver/etc/conf/banned6.yaml`).
+6. **Web legacy:** `web` ya no monta `htdocs` del host ni publica el puerto 8081: el proxy
+   inverso que apuntaba a `127.0.0.1:8081` dejara de funcionar, y la web publica pasa a ser
+   `evo-next`. Sus cron usan ahora las variables `EVO_DB_*` en lugar de `root` / `password`.
+7. Los **contenedores ya no tienen nombre fijo** (antes `evo_db`, `evo_next`, ...): usa
+   `docker compose exec|logs <servicio>`. Antes de hacer `git pull`, deten el stack antiguo con
+   su propio compose (conserva los volumenes; **nunca** `-v`):
+
+   ```bash
+   docker compose -f docker-compose.vps.yaml down      # aun con la version antigua del archivo
+   git pull --ff-only
+   cp .env.example .env && chmod 600 .env              # completa los valores (pasos 2, 3 y 5)
+   docker compose -f docker-compose.vps.yaml up -d --build
+   ```
+
+8. Si tu proxy inverso apuntaba a otro puerto de `evo-next`, fija `EVO_NEXT_BIND` en el `.env`.
+9. Verifica con la lista de la seccion 12.
+
+Todo este procedimiento de actualizacion **No esta verificado** contra un despliegue real: se
+comprobo el arranque en limpio (volumen nuevo) y la logica de las variables, no la migracion
+desde el compose anterior.

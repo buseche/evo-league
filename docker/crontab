@@ -1,6 +1,10 @@
 # Cron jobs for evo-league PES6
 # m  h   dom mon dow  user     command
 
+# BASH_ENV carries the EVO_DB_* settings written by entrypoint.sh (cron has no container env).
+SHELL=/bin/bash
+BASH_ENV=/usr/local/etc/evo-cron-env.sh
+
 # ── Site ────────────────────────────────────────────────────────────────────
 40  *   * * *   root   nice /usr/bin/php /var/www/cron/updateTeamladder.php > /dev/null 2>&1
 59 23   * * *   root   /var/www/cron/last-day-of-month.sh && /usr/bin/php /var/www/cron/newLadderSeason.php > /dev/null 2>&1

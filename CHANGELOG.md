@@ -11,6 +11,61 @@ conservan su historial original en `git log`; solo se listan aqui los cambios qu
 
 ## [Unreleased]
 
+### Changed
+
+- `docker-compose.vps.yaml` es independiente de la ruta del clon: todos los contextos de
+  construccion y montajes son relativos al archivo (`./Sixserver`, `./evo-next`,
+  `./evo-next/stun`, `./docker`, `./http`, `./cron`, `./setup`). Desaparecen las rutas
+  absolutas del servidor original.
+- Toda la configuracion especifica del entorno sale de un `.env` junto al compose (plantilla
+  versionada en `.env.example`): contrasenas y nombre de MySQL, credenciales de administracion
+  de Sixserver, IP publica, puertos del host, `COOKIE_SECURE`, bind de `evo-next`, `TZ` y
+  `COMPOSE_PROJECT_NAME`. `EVO_NEXT_DATABASE_URL` pasa a ser opcional (se construye con
+  `MYSQL_*`).
+- `db` monta `./setup` en `/docker-entrypoint-initdb.d` (solo lectura): un volumen nuevo carga
+  `setup/dbinit.sql` solo; una base ya creada no se toca. Su `healthcheck` ya no lleva la
+  contrasena escrita.
+- La web PHP legacy deja de exponerse: sin puerto publicado ni montaje de `htdocs` del host.
+  El servicio `web` queda como ejecutor interno de los cron que Sixserver necesita; el sitio
+  (`http/`) y los scripts (`cron/`) se copian a la imagen al construirla (contextos
+  adicionales `site` y `cron`; `docker/Dockerfile.web` conserva el comportamiento anterior
+  sin ellos). Tiene `healthcheck` (demonio `cron`).
+- phpMyAdmin pasa al perfil opcional `tools` (no arranca por defecto), enlazado a
+  `127.0.0.1:8082` por defecto.
+- Sixserver se configura desde el entorno en el VPS: el compose ya no monta
+  `Sixserver/etc/conf`. Nuevas variables `EVO_DB_HOST`, `EVO_DB_PORT`, `EVO_DB_NAME`,
+  `EVO_DB_USER`, `EVO_DB_PASSWORD`, `EVO_SERVER_IP`, `EVO_ADMIN_USER` y `EVO_ADMIN_PASSWORD`
+  sobrescriben los YAML (`Sixserver/lib/fiveserver/envconfig.py`, con pruebas unitarias).
+  Sin variables el comportamiento es identico al anterior.
+- `http/config.php` y `cron/maintenance.sh` leen `EVO_DB_HOST`, `EVO_DB_NAME`, `EVO_DB_USER` y
+  `EVO_DB_PASSWORD` (por defecto los valores de siempre, asi `docker-compose.yaml` local
+  sigue igual). En el VPS los cron usan el usuario de aplicacion en lugar de `root`.
+- Los servicios del compose VPS ya no tienen `container_name`: usa `docker compose exec|logs
+  <servicio>`. La documentacion de `evo-next/docs/` se actualizo en consecuencia.
+- Documentacion de despliegue, configuracion, operacion y resolucion de problemas actualizada
+  al flujo `.env`, con notas para actualizar un despliegue existente (base y usuario `pes6`,
+  volumen previo, `COMPOSE_PROJECT_NAME`).
+
+### Fixed
+
+- Los scripts de `cron/` fallaban en el contenedor `web` con `Failed opening required
+  '/config.php'` porque, bajo CLI, `DOCUMENT_ROOT` esta vacio: `docker/cli-docroot.php`
+  (cargado con `auto_prepend_file`) lo define sin tocar el sitio. El daemon cron tampoco
+  heredaba el entorno del contenedor; el entrypoint lo vuelca a un archivo que carga el
+  crontab (`BASH_ENV`).
+
+### Security
+
+- Ya no hay secretos ni valores especificos del entorno en el compose VPS ni en YAML
+  versionados que deban editarse en el servidor: las contrasenas de MySQL y de la API de
+  administracion de Sixserver son obligatorias y sin valor por defecto
+  (`${VAR:?mensaje}`). Los valores `CHANGE_THIS_ROOT_PASS`, `LATAMeSportsPES6` y
+  `yourpassword` dejan de usarse en el VPS.
+- La web legacy ya no es alcanzable desde el exterior ni desde loopback; 8191 y MySQL siguen
+  sin publicarse.
+- Sixserver no escribe los valores sobrescritos desde el entorno de vuelta a su YAML ni los
+  registra (solo los nombres de las claves).
+
 ## [0.1.0] - 2026-12-01
 
 Primera version de **evo-next**: reescritura de la web de evo-League con backend

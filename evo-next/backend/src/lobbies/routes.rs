@@ -1,4 +1,4 @@
-//! Admin lobby routes, mounted under /api/admin. `AdminUser` is the first extractor everywhere
+//! Admin lobby routes, mounted under /api/admin. `Perm<..>` is the first extractor everywhere
 //! so 401/403 win over body validation and 404 id parsing.
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -8,7 +8,8 @@ use axum::Router;
 use super::input::{LobbyBody, OrderBody, RestartBody};
 use super::service;
 use super::views::{LobbiesView, LobbyView, RestartView};
-use crate::auth::extractors::AdminUser;
+use crate::audit;
+use crate::auth::guard::{LobbiesManage, Perm, ServerRestart};
 use crate::envelope::ApiResponse;
 use crate::error::AppError;
 use crate::json::ApiJson;
@@ -25,14 +26,14 @@ pub fn router() -> Router<AppState> {
 }
 
 async fn list(
-    _admin: AdminUser,
+    _perm: Perm<LobbiesManage>,
     State(state): State<AppState>,
 ) -> Result<ApiResponse<LobbiesView>, AppError> {
     Ok(ApiResponse::new(service::overview(&state).await?))
 }
 
 async fn create(
-    _admin: AdminUser,
+    _perm: Perm<LobbiesManage>,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<LobbyBody>,
 ) -> Result<(StatusCode, ApiResponse<LobbyView>), AppError> {
@@ -41,7 +42,7 @@ async fn create(
 }
 
 async fn update(
-    _admin: AdminUser,
+    _perm: Perm<LobbiesManage>,
     State(state): State<AppState>,
     Path(id): Path<String>,
     ApiJson(body): ApiJson<LobbyBody>,
@@ -53,7 +54,7 @@ async fn update(
 }
 
 async fn remove(
-    _admin: AdminUser,
+    _perm: Perm<LobbiesManage>,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, AppError> {
@@ -62,7 +63,7 @@ async fn remove(
 }
 
 async fn reorder(
-    _admin: AdminUser,
+    _perm: Perm<LobbiesManage>,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<OrderBody>,
 ) -> Result<ApiResponse<LobbiesView>, AppError> {
@@ -71,7 +72,7 @@ async fn reorder(
 }
 
 async fn import_running(
-    _admin: AdminUser,
+    _perm: Perm<LobbiesManage>,
     State(state): State<AppState>,
 ) -> Result<(StatusCode, ApiResponse<LobbiesView>), AppError> {
     service::import_running(&state.pool).await?;
@@ -82,15 +83,18 @@ async fn import_running(
 }
 
 async fn restart(
-    _admin: AdminUser,
+    perm: Perm<ServerRestart>,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<RestartBody>,
 ) -> Result<(StatusCode, ApiResponse<RestartView>), AppError> {
     if !body.confirm {
         return Err(AppError::Unprocessable("confirm must be true".into()));
     }
-    Ok((
-        StatusCode::ACCEPTED,
-        ApiResponse::new(service::restart(&state).await?),
-    ))
+    let view = service::restart(&state).await?;
+    // The restart already happened; a failed audit write must not turn it into an error reply.
+    let actor = Some(perm.auth.player_id);
+    if let Err(e) = audit::record(&state.pool, actor, "server.restart", None, None).await {
+        tracing::warn!(error = %e, "failed to audit server restart");
+    }
+    Ok((StatusCode::ACCEPTED, ApiResponse::new(view)))
 }

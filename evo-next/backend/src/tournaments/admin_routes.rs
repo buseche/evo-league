@@ -1,4 +1,4 @@
-//! Admin tournament routes. `AdminUser` is the first extractor everywhere so authentication and
+//! Admin tournament routes. `Perm<..>` is the first extractor everywhere so authentication and
 //! authorization failures (401/403) win over body validation errors.
 use std::collections::HashMap;
 
@@ -16,7 +16,7 @@ use super::result_service::{record_result, RecordRequest, Source};
 use super::routes::parse_id;
 use super::views::{DetailView, PlayerHitView, TournamentView};
 use super::{admin_service, detail, repo};
-use crate::auth::extractors::AdminUser;
+use crate::auth::guard::{Perm, TournamentsManage};
 use crate::envelope::ApiResponse;
 use crate::error::AppError;
 use crate::json::ApiJson;
@@ -35,7 +35,7 @@ pub fn router() -> Router<AppState> {
 
 // Raw string query: a missing or empty q is an empty result, not an extractor error.
 async fn players(
-    _admin: AdminUser,
+    _perm: Perm<TournamentsManage>,
     State(state): State<AppState>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<ApiResponse<Vec<PlayerHitView>>, AppError> {
@@ -48,17 +48,17 @@ async fn players(
 }
 
 async fn create(
-    AdminUser(admin): AdminUser,
+    perm: Perm<TournamentsManage>,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<NewTournamentBody>,
 ) -> Result<(StatusCode, ApiResponse<TournamentView>), AppError> {
     let valid = validate_new(body)?;
-    let view = admin_service::create(&state.pool, admin.id, &valid).await?;
+    let view = admin_service::create(&state.pool, perm.auth.player_id, &valid).await?;
     Ok((StatusCode::CREATED, ApiResponse::new(view)))
 }
 
 async fn remove(
-    _admin: AdminUser,
+    _perm: Perm<TournamentsManage>,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, AppError> {
@@ -67,7 +67,7 @@ async fn remove(
 }
 
 async fn entries(
-    _admin: AdminUser,
+    _perm: Perm<TournamentsManage>,
     State(state): State<AppState>,
     Path(id): Path<String>,
     ApiJson(body): ApiJson<EntriesBody>,
@@ -80,7 +80,7 @@ async fn entries(
 }
 
 async fn draw(
-    _admin: AdminUser,
+    _perm: Perm<TournamentsManage>,
     State(state): State<AppState>,
     Path(id): Path<String>,
     ApiJson(body): ApiJson<DrawBody>,
@@ -93,7 +93,7 @@ async fn draw(
 }
 
 async fn score(
-    _admin: AdminUser,
+    _perm: Perm<TournamentsManage>,
     State(state): State<AppState>,
     Path((id, match_id)): Path<(String, String)>,
     ApiJson(body): ApiJson<ScoreBody>,
@@ -113,7 +113,7 @@ async fn score(
 }
 
 async fn knockout(
-    _admin: AdminUser,
+    _perm: Perm<TournamentsManage>,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<ApiResponse<DetailView>, AppError> {

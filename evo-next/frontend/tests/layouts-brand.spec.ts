@@ -18,11 +18,11 @@ function stubFetch(branding: unknown) {
   return f
 }
 
-async function mountWith(component: object, branding: unknown, isAdmin = false) {
+async function mountWith(component: object, branding: unknown, permissions: string[] = []) {
   stubFetch(branding)
   const pinia = createPinia()
   setActivePinia(pinia)
-  useAuthStore().user = { id: 1, name: 'a', isAdmin }
+  useAuthStore().user = { id: 1, name: 'a', isAdmin: false, roles: [], permissions }
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' }, meta: { layout: 'guest' } }] })
   await router.push('/')
   await router.isReady()
@@ -64,11 +64,85 @@ describe.each([
 })
 
 describe('AdminLayout sidebar', () => {
-  it('shows the Marca entry only to admins', async () => {
-    const admin = await mountWith(AdminLayout, noLogo, true)
-    expect(admin.findAll('a').some((a) => a.attributes('href') === '/admin/branding' && a.text() === 'Marca')).toBe(true)
-    const user = await mountWith(AdminLayout, noLogo, false)
-    expect(user.findAll('a').some((a) => a.attributes('href') === '/admin/branding')).toBe(false)
+  const ALL = ['tournaments.manage', 'patches.manage', 'lobbies.manage', 'server.restart', 'branding.manage', 'players.approve', 'players.ban', 'roles.manage']
+  const hrefs = (w: Awaited<ReturnType<typeof mountWith>>) => w.findAll('a').map((a) => a.attributes('href'))
+  const ADMIN_HREFS = ['/admin/tournaments', '/admin/patches', '/admin/lobbies', '/admin/branding', '/admin/members', '/admin/roles', '/admin/audit']
+
+  it('shows every entry and the section header with all permissions', async () => {
+    const w = await mountWith(AdminLayout, noLogo, ALL)
+    for (const h of ADMIN_HREFS) expect(hrefs(w)).toContain(h)
+    expect(w.find('[data-test="admin-header"]').exists()).toBe(true)
+    expect(w.findAll('a').some((a) => a.attributes('href') === '/admin/branding' && a.text() === 'Marca')).toBe(true)
+  })
+
+  it('hides the whole Admin section without permissions', async () => {
+    const w = await mountWith(AdminLayout, noLogo, [])
+    expect(hrefs(w).filter((h) => h?.startsWith('/admin'))).toEqual([])
+    expect(w.find('[data-test="admin-header"]').exists()).toBe(false)
+  })
+
+  it.each([
+    [['branding.manage'], ['/admin/branding']],
+    [['players.ban'], ['/admin/members']],
+    [['players.approve', 'players.ban'], ['/admin/members']],
+    [['roles.manage'], ['/admin/roles', '/admin/audit']],
+    [['tournaments.manage', 'lobbies.manage'], ['/admin/tournaments', '/admin/lobbies']],
+    [['server.restart'], []],
+  ])('permissions %j show exactly %j', async (perms, expected) => {
+    const w = await mountWith(AdminLayout, noLogo, perms)
+    expect(hrefs(w).filter((h) => h?.startsWith('/admin'))).toEqual(expected)
+    expect(w.find('[data-test="admin-header"]').exists()).toBe(expected.length > 0)
+  })
+})
+
+describe('AdminLayout pending badge', () => {
+  function stubCounts(pending: number | 'error') {
+    const f = vi.fn((url: string) => {
+      if (url === '/api/admin/members/counts') {
+        return Promise.resolve(pending === 'error' ? new Response(null, { status: 500 }) : jsonResponse({ pending, active: 3, banned: 0, rejected: 0 }))
+      }
+      if (url === '/api/branding') return Promise.resolve(jsonResponse(noLogo))
+      return Promise.resolve(jsonResponse({ onlineUsers: 0, maintenance: false, season: 1 }))
+    })
+    vi.stubGlobal('fetch', f)
+    return f
+  }
+  async function mountAs(permissions: string[]) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().user = { id: 1, name: 'a', isAdmin: false, roles: [], permissions }
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] })
+    await router.push('/')
+    const w = mount(AdminLayout, { global: { plugins: [pinia, router] } })
+    await flushPromises()
+    return w
+  }
+
+  it('shows the pending count to approvers and polls every 60 s', async () => {
+    const f = stubCounts(4)
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const w = await mountAs(['players.approve'])
+    expect(w.find('[data-test="pending-badge"]').text()).toBe('4')
+    const n = f.mock.calls.filter((c) => c[0] === '/api/admin/members/counts').length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(f.mock.calls.filter((c) => c[0] === '/api/admin/members/counts').length).toBe(n + 1)
+    vi.useRealTimers()
+    w.unmount()
+  })
+
+  it('does not fetch counts nor show the badge without players.approve', async () => {
+    const f = stubCounts(4)
+    const w = await mountAs(['players.ban'])
+    expect(f.mock.calls.some((c) => c[0] === '/api/admin/members/counts')).toBe(false)
+    expect(w.find('[data-test="pending-badge"]').exists()).toBe(false)
+  })
+
+  it('hides the badge at zero and tolerates errors silently', async () => {
+    stubCounts(0)
+    expect((await mountAs(['players.approve'])).find('[data-test="pending-badge"]').exists()).toBe(false)
+    stubCounts('error')
+    const w = await mountAs(['players.approve'])
+    expect(w.find('[data-test="pending-badge"]').exists()).toBe(false)
   })
 })
 

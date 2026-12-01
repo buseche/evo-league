@@ -1,7 +1,8 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError, apiGet, apiPost, setUnauthorizedHandler } from '@/api/client'
 import type { RegisterResult, SessionUser } from '@/api/types'
+import { PERMISSIONS, type Permission } from '@/utils/permissions'
 
 export interface RegisterPayload {
   name: string
@@ -18,6 +19,13 @@ export const useAuthStore = defineStore('auth', () => {
   setUnauthorizedHandler(() => {
     user.value = null
   })
+
+  const permissions = computed(() => new Set(user.value?.permissions ?? []))
+  const can = (permission: Permission): boolean => permissions.value.has(permission)
+  // Any-of semantics: a route or entry listing several permissions opens with one of them.
+  const canAny = (required: Permission | Permission[]): boolean =>
+    (Array.isArray(required) ? required : [required]).some(can)
+  const hasAnyAdminPermission = computed(() => PERMISSIONS.some(can))
 
   async function fetchMe(): Promise<void> {
     try {
@@ -48,5 +56,5 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   }
 
-  return { user, loaded, fetchMe, login, register, logout }
+  return { user, loaded, permissions, can, canAny, hasAnyAdminPermission, fetchMe, login, register, logout }
 })

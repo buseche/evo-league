@@ -1,4 +1,4 @@
-//! Admin patch routes, mounted under /api/admin. `AdminUser` is the first extractor everywhere
+//! Admin patch routes, mounted under /api/admin. `Perm<..>` is the first extractor everywhere
 //! so 401/403 win over body and query validation. Uploads are raw bytes, not JSON.
 use std::collections::HashMap;
 
@@ -13,7 +13,7 @@ use super::import::ImportFormat;
 use super::input::import_params;
 use super::service;
 use super::views::{PatchView, PreviewView, TeamView};
-use crate::auth::extractors::AdminUser;
+use crate::auth::guard::{PatchesManage, Perm};
 use crate::envelope::ApiResponse;
 use crate::error::AppError;
 use crate::json::ApiJson;
@@ -63,14 +63,14 @@ fn format_of(q: &HashMap<String, String>) -> Result<ImportFormat, AppError> {
 }
 
 async fn list(
-    _admin: AdminUser,
+    _perm: Perm<PatchesManage>,
     State(state): State<AppState>,
 ) -> Result<ApiResponse<Vec<PatchView>>, AppError> {
     Ok(ApiResponse::new(service::list(&state.pool).await?))
 }
 
 async fn preview(
-    _admin: AdminUser,
+    _perm: Perm<PatchesManage>,
     Query(q): Query<HashMap<String, String>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
@@ -82,7 +82,7 @@ async fn preview(
 }
 
 async fn import(
-    _admin: AdminUser,
+    _perm: Perm<PatchesManage>,
     State(state): State<AppState>,
     Query(q): Query<HashMap<String, String>>,
     headers: HeaderMap,
@@ -95,7 +95,7 @@ async fn import(
 }
 
 async fn teams(
-    _admin: AdminUser,
+    _perm: Perm<PatchesManage>,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<ApiResponse<Vec<TeamView>>, AppError> {
@@ -105,7 +105,7 @@ async fn teams(
 }
 
 async fn remove(
-    _admin: AdminUser,
+    _perm: Perm<PatchesManage>,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, AppError> {
@@ -128,7 +128,7 @@ fn parse_index(raw: &str) -> Result<i64, AppError> {
 }
 
 async fn rename(
-    _admin: AdminUser,
+    _perm: Perm<PatchesManage>,
     State(state): State<AppState>,
     Path((id, index)): Path<(String, String)>,
     ApiJson(body): ApiJson<RenameBody>,

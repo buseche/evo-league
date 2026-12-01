@@ -6,6 +6,7 @@ use axum::Router;
 use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
 
+use super::context::{self, AuthContext};
 use super::extractors::{token_hash_from_headers, CurrentUser};
 use super::limiter::now_secs;
 use super::{hash6, repo, service, session};
@@ -61,6 +62,21 @@ struct MeOut {
     id: i32,
     name: String,
     is_admin: bool,
+    roles: Vec<&'static str>,
+    permissions: Vec<&'static str>,
+}
+
+impl From<AuthContext> for MeOut {
+    fn from(c: AuthContext) -> Self {
+        let is_admin = c.is_admin();
+        Self {
+            id: c.player_id,
+            name: c.name,
+            is_admin,
+            roles: c.roles.iter().map(|r| r.as_str()).collect(),
+            permissions: c.permissions.iter().map(|p| p.as_str()).collect(),
+        }
+    }
 }
 
 fn with_cookie(cookie: String, res: impl IntoResponse) -> Response {
@@ -154,6 +170,16 @@ fn limiter_key(headers: &HeaderMap, name: &str) -> String {
     format!("{ip}|{}", name.to_ascii_lowercase())
 }
 
+fn not_approved_message(player: &repo::PlayerRow) -> String {
+    if player.rejected != 1 {
+        return "account pending approval".into();
+    }
+    match player.reject_reason.trim() {
+        "" => "registration rejected".into(),
+        reason => format!("registration rejected: {reason}"),
+    }
+}
+
 async fn login(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -177,21 +203,17 @@ async fn login(
         state.login_limiter.record_failure(&key, now_secs());
         return Err(AppError::Unauthorized(INVALID_CREDENTIALS.into()));
     };
-    if player.approved.as_deref() != Some("yes") {
-        return Err(AppError::Forbidden("account pending approval".into()));
-    }
+    // A ban clears `approved`, so the ban check must come first to say why access is denied.
     if repo::is_banned(&state.pool, &player.name).await? {
         return Err(AppError::Forbidden("account is banned".into()));
     }
+    if player.approved.as_deref() != Some("yes") {
+        return Err(AppError::Forbidden(not_approved_message(&player)));
+    }
     state.login_limiter.clear(&key);
     let cookie = start_session(&state, player.player_id).await?;
-    let is_admin = repo::is_admin(&state.pool, player.player_id).await?;
-    let out = MeOut {
-        id: player.player_id,
-        name: player.name,
-        is_admin,
-    };
-    Ok(with_cookie(cookie, ApiResponse::new(out)))
+    let ctx = context::load(&state.pool, player.player_id, player.name).await?;
+    Ok(with_cookie(cookie, ApiResponse::new(MeOut::from(ctx))))
 }
 
 async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, AppError> {
@@ -211,12 +233,8 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Res
     Ok(with_cookie(cleared, StatusCode::NO_CONTENT))
 }
 
-async fn me(user: CurrentUser) -> ApiResponse<MeOut> {
-    ApiResponse::new(MeOut {
-        id: user.id,
-        name: user.name,
-        is_admin: user.is_admin,
-    })
+async fn me(auth: AuthContext) -> ApiResponse<MeOut> {
+    ApiResponse::new(auth.into())
 }
 
 async fn change_password(

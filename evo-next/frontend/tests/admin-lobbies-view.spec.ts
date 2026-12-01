@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { useAuthStore } from '@/stores/auth'
 import AdminLobbiesView from '@/views/AdminLobbiesView.vue'
 import { jsonResponse, lobby, running, serverStatusFixture, stateFixture } from './fixtures'
 import type { LobbiesState } from '@/api/types'
@@ -19,7 +20,7 @@ function mockFetch(routes: Record<string, Handler>) {
 }
 const calls = (f: ReturnType<typeof mockFetch>, key: string) => f.mock.calls.filter(([u, i]) => `${(i as RequestInit | undefined)?.method ?? 'GET'} ${u}` === key)
 
-async function mountView(state: LobbiesState, extra: Record<string, Handler> = {}) {
+async function mountView(state: LobbiesState, extra: Record<string, Handler> = {}, permissions: string[] = ['lobbies.manage', 'server.restart']) {
   const f = mockFetch({
     'GET /api/admin/lobbies': () => jsonResponse(state),
     'GET /api/server/status': () => jsonResponse(serverStatusFixture),
@@ -27,6 +28,7 @@ async function mountView(state: LobbiesState, extra: Record<string, Handler> = {
   })
   const pinia = createPinia()
   setActivePinia(pinia)
+  useAuthStore().user = { id: 1, name: 'a', isAdmin: false, roles: [], permissions }
   const w = mount(AdminLobbiesView, { global: { plugins: [pinia] } })
   await flushPromises()
   return { w, f }
@@ -66,6 +68,19 @@ describe('AdminLobbiesView', () => {
     const { w } = await mountView({ ...pendingState, restartConfigured: false })
     expect(w.find('[data-test="apply"]').attributes('disabled')).toBeDefined()
     expect(w.find('[data-test="not-configured"]').exists()).toBe(true)
+  })
+
+  it('hides apply without server.restart and explains that another admin must apply', async () => {
+    const { w } = await mountView(pendingState, {}, ['lobbies.manage'])
+    expect(w.find('[data-test="apply"]').exists()).toBe(false)
+    expect(w.find('[data-test="needs-restart-permission"]').text()).toContain('otro administrador')
+    expect(w.find('[data-test="pending-banner"]').exists()).toBe(true)
+  })
+
+  it('shows apply with server.restart and no explanatory note', async () => {
+    const { w } = await mountView(pendingState)
+    expect(w.find('[data-test="apply"]').exists()).toBe(true)
+    expect(w.find('[data-test="needs-restart-permission"]').exists()).toBe(false)
   })
 
   it('offers to import running lobbies when the configured list is empty', async () => {

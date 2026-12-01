@@ -12,7 +12,9 @@ use serde_json::{json, Value};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
+pub mod access;
 pub mod lobbies;
+pub mod members;
 pub mod patches;
 pub mod seed;
 pub mod sixgame;

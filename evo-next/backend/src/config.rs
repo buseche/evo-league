@@ -10,6 +10,7 @@ pub struct Config {
     pub auto_approve: bool,
     pub cookie_secure: bool,
     pub linker_interval_secs: u64,
+    pub ban_expiry_interval_secs: u64,
     pub sixserver_admin: Option<SixserverAdmin>,
 }
 
@@ -67,6 +68,7 @@ impl Config {
             auto_approve: parse(&get, "AUTO_APPROVE", "true")?,
             cookie_secure: parse(&get, "COOKIE_SECURE", "true")?,
             linker_interval_secs: parse(&get, "LINKER_INTERVAL_SECS", "60")?,
+            ban_expiry_interval_secs: parse(&get, "BAN_EXPIRY_INTERVAL_SECS", "300")?,
             sixserver_admin: sixserver_admin(&get)?,
         })
     }
@@ -146,6 +148,7 @@ mod tests {
         assert!(c.auto_approve);
         assert!(c.cookie_secure);
         assert_eq!(c.linker_interval_secs, 60);
+        assert_eq!(c.ban_expiry_interval_secs, 300);
         assert_eq!(c.sixserver_admin, None);
     }
 
@@ -238,6 +241,7 @@ mod tests {
             ("AUTO_APPROVE", "false"),
             ("COOKIE_SECURE", "false"),
             ("LINKER_INTERVAL_SECS", "5"),
+            ("BAN_EXPIRY_INTERVAL_SECS", "0"),
         ]))
         .unwrap();
         assert_eq!(c.bind_addr.port(), 9000);
@@ -246,6 +250,7 @@ mod tests {
         assert!(!c.auto_approve);
         assert!(!c.cookie_secure);
         assert_eq!(c.linker_interval_secs, 5);
+        assert_eq!(c.ban_expiry_interval_secs, 0);
     }
 
     #[test]
@@ -259,6 +264,22 @@ mod tests {
             err,
             ConfigError::Invalid {
                 var: "SESSION_TTL_HOURS",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn invalid_ban_expiry_interval_is_rejected() {
+        let err = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "mysql://x"),
+            ("BAN_EXPIRY_INTERVAL_SECS", "-1"),
+        ]))
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            ConfigError::Invalid {
+                var: "BAN_EXPIRY_INTERVAL_SECS",
                 ..
             }
         ));

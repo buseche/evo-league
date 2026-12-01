@@ -15,6 +15,8 @@ export interface SessionUser {
   id: number
   name: string
   isAdmin: boolean
+  roles: string[]
+  permissions: string[]
 }
 
 export interface RegisterResult {

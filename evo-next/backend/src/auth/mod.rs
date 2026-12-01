@@ -1,7 +1,11 @@
+pub mod context;
 pub mod extractors;
+pub mod guard;
 pub mod hash6;
 pub mod limiter;
+pub mod permissions;
 pub mod repo;
+pub mod roles;
 pub mod routes;
 pub mod service;
 pub mod session;

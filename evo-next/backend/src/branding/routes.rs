@@ -1,4 +1,4 @@
-//! Public reads (the login page needs them) and admin writes. `AdminUser` is the first
+//! Public reads (the login page needs them) and admin writes. `Perm<..>` is the first
 //! extractor so 401/403 win over body validation; only the logo upload gets the 1 MB limit.
 use axum::body::Bytes;
 use axum::extract::rejection::BytesRejection;
@@ -11,7 +11,7 @@ use axum::Router;
 use super::input::{if_none_match_hits, MAX_LOGO_BYTES};
 use super::service;
 use super::views::BrandingView;
-use crate::auth::extractors::AdminUser;
+use crate::auth::guard::{BrandingManage, Perm};
 use crate::envelope::ApiResponse;
 use crate::error::AppError;
 use crate::json::ApiJson;
@@ -97,7 +97,7 @@ fn read_logo(headers: &HeaderMap, body: Result<Bytes, BytesRejection>) -> Result
 }
 
 async fn upload(
-    _admin: AdminUser,
+    _perm: Perm<BrandingManage>,
     State(state): State<AppState>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
@@ -108,7 +108,10 @@ async fn upload(
     ))
 }
 
-async fn remove(_admin: AdminUser, State(state): State<AppState>) -> Result<StatusCode, AppError> {
+async fn remove(
+    _perm: Perm<BrandingManage>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
     service::delete_logo(&state.pool).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -120,7 +123,7 @@ struct RenameBody {
 }
 
 async fn rename(
-    _admin: AdminUser,
+    _perm: Perm<BrandingManage>,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<RenameBody>,
 ) -> Result<ApiResponse<BrandingView>, AppError> {

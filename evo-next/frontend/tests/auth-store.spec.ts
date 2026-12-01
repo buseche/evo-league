@@ -13,7 +13,7 @@ function respond(status: number, body: unknown) {
   return fn
 }
 
-const user = { id: 1, name: 'ike', isAdmin: false }
+const user = { id: 1, name: 'ike', isAdmin: false, roles: [] as string[], permissions: [] as string[] }
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -110,5 +110,43 @@ describe('auth store', () => {
     await s.logout()
     expect(f.mock.calls[0]?.[0]).toBe('/api/auth/logout')
     expect(s.user).toBeNull()
+  })
+})
+
+describe('auth store permissions', () => {
+  const mod = { ...user, roles: ['moderator'], permissions: ['players.approve', 'players.ban'] }
+
+  it('can() reflects the permissions of the session user', async () => {
+    respond(200, { ok: true, data: mod })
+    const s = useAuthStore()
+    expect(s.can('players.ban')).toBe(false)
+    await s.fetchMe()
+    expect(s.can('players.ban')).toBe(true)
+    expect(s.can('roles.manage')).toBe(false)
+  })
+
+  it('canAny() accepts a single permission or any-of list', () => {
+    const s = useAuthStore()
+    s.user = mod
+    expect(s.canAny('players.approve')).toBe(true)
+    expect(s.canAny(['roles.manage', 'players.ban'])).toBe(true)
+    expect(s.canAny(['roles.manage', 'branding.manage'])).toBe(false)
+  })
+
+  it('hasAnyAdminPermission is true with at least one permission', () => {
+    const s = useAuthStore()
+    expect(s.hasAnyAdminPermission).toBe(false)
+    s.user = user
+    expect(s.hasAnyAdminPermission).toBe(false)
+    s.user = { ...user, permissions: ['server.restart'] }
+    expect(s.hasAnyAdminPermission).toBe(true)
+  })
+
+  it('drops permissions on logout', async () => {
+    respond(200, { ok: true, data: null })
+    const s = useAuthStore()
+    s.user = mod
+    await s.logout()
+    expect(s.can('players.ban')).toBe(false)
   })
 })

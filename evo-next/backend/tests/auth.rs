@@ -8,7 +8,7 @@ use axum::http::{header, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use common::{send, unique_name, Reply, SERIAL};
-use evo_next::auth::extractors::AdminUser;
+use evo_next::auth::guard::{Perm, TournamentsManage};
 use evo_next::routes::build_router;
 use serde_json::json;
 use sqlx::MySqlPool;
@@ -26,7 +26,10 @@ struct Ctx {
 async fn ctx(auto_approve: bool, secure: bool) -> Option<Ctx> {
     let (pool, state) = common::build_state(auto_approve, secure).await?;
     let admin_probe = Router::new()
-        .route("/admin-only", get(|_: AdminUser| async { "ok" }))
+        .route(
+            "/admin-only",
+            get(|_: Perm<TournamentsManage>| async { "ok" }),
+        )
         .with_state(state.clone());
     let app = build_router(state).merge(admin_probe);
     Some(Ctx { pool, app })

@@ -7,9 +7,11 @@ import LobbyBanners from '@/components/LobbyBanners.vue'
 import LobbyForm from '@/components/LobbyForm.vue'
 import LobbyList from '@/components/LobbyList.vue'
 import RestartConfirmModal from '@/components/RestartConfirmModal.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useLobbiesStore } from '@/stores/lobbies'
 import { useServerStatusStore } from '@/stores/serverStatus'
 
+const auth = useAuthStore()
 const store = useLobbiesStore()
 const { lobbies, running, pending, restartConfigured, runningStartedAt, loading, saving, error, restarting, restartOutcome } = storeToRefs(store)
 const serverStatus = useServerStatusStore()
@@ -67,7 +69,7 @@ onBeforeUnmount(() => store.stopPolling())
 
     <LobbyBanners
       :lobbies="lobbies" :running="running" :pending="pending" :restart-configured="restartConfigured"
-      :running-started-at="runningStartedAt" :busy="saving || restarting"
+      :running-started-at="runningStartedAt" :busy="saving || restarting" :can-restart="auth.can('server.restart')"
       @apply="openModal" @import="store.importRunning()"
     />
 

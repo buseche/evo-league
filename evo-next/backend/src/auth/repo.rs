@@ -8,13 +8,14 @@ pub struct PlayerRow {
     pub pwd: Vec<u8>,
     pub approved: Option<String>,
     pub serial6: String,
+    pub rejected: i64,
+    pub reject_reason: String,
 }
 
 #[derive(Debug, sqlx::FromRow)]
 pub struct SessionRow {
     pub player_id: i32,
     pub name: String,
-    pub is_admin: i64,
 }
 
 pub struct NewPlayer<'a> {
@@ -41,7 +42,8 @@ pub async fn find_player_by_name(
     name: &str,
 ) -> Result<Option<PlayerRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT player_id, name, pwd, approved, serial6 FROM weblm_players WHERE name = ? LIMIT 1",
+        "SELECT player_id, name, pwd, approved, serial6, CAST(rejected AS SIGNED) AS rejected, \
+         rejectReason AS reject_reason FROM weblm_players WHERE name = ? LIMIT 1",
     )
     .bind(name)
     .fetch_optional(pool)
@@ -53,7 +55,8 @@ pub async fn find_player_by_id(
     id: i32,
 ) -> Result<Option<PlayerRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT player_id, name, pwd, approved, serial6 FROM weblm_players WHERE player_id = ? LIMIT 1",
+        "SELECT player_id, name, pwd, approved, serial6, CAST(rejected AS SIGNED) AS rejected, \
+         rejectReason AS reject_reason FROM weblm_players WHERE player_id = ? LIMIT 1",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -130,8 +133,7 @@ pub async fn find_live_session(
     token_hash: &str,
 ) -> Result<Option<SessionRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT p.player_id AS player_id, p.name AS name, \
-         (SELECT COUNT(*) FROM weblm_admin a WHERE a.player_id = p.player_id AND a.admin_full = 'yes') AS is_admin \
+        "SELECT p.player_id AS player_id, p.name AS name \
          FROM evo_sessions s JOIN weblm_players p ON p.player_id = s.player_id \
          WHERE s.token_hash = ? AND s.expires_at > NOW() AND p.approved = 'yes'",
     )
@@ -182,14 +184,4 @@ pub async fn update_credentials(
         .execute(pool)
         .await?;
     Ok(())
-}
-
-pub async fn is_admin(pool: &MySqlPool, player_id: i32) -> Result<bool, sqlx::Error> {
-    let row: Option<(i32,)> = sqlx::query_as(
-        "SELECT id FROM weblm_admin WHERE player_id = ? AND admin_full = 'yes' LIMIT 1",
-    )
-    .bind(player_id)
-    .fetch_optional(pool)
-    .await?;
-    Ok(row.is_some())
 }

@@ -1,0 +1,30 @@
+export const PERMISSIONS = [
+  'tournaments.manage',
+  'patches.manage',
+  'lobbies.manage',
+  'server.restart',
+  'branding.manage',
+  'players.approve',
+  'players.ban',
+  'roles.manage',
+] as const
+
+export type Permission = (typeof PERMISSIONS)[number]
+
+export const ROLE_LABEL: Record<string, string> = {
+  admin: 'Administrador',
+  moderator: 'Moderador',
+  organizer: 'Organizador de torneos',
+}
+
+export const AUDIT_ACTION_LABEL: Record<string, string> = {
+  'role.assign': 'Asignación de roles',
+  'member.approve': 'Miembro aprobado',
+  'member.reject': 'Miembro rechazado',
+  'member.ban': 'Miembro baneado',
+  'member.unban': 'Miembro desbaneado',
+  'member.warn': 'Advertencia a miembro',
+  'server.restart': 'Reinicio del servidor',
+}
+
+export const auditActionLabel = (action: string): string => AUDIT_ACTION_LABEL[action] ?? action

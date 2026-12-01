@@ -1,3 +1,5 @@
+pub mod access;
+pub mod audit;
 pub mod auth;
 pub mod branding;
 pub mod config;
@@ -6,6 +8,7 @@ pub mod envelope;
 pub mod error;
 pub mod json;
 pub mod lobbies;
+pub mod members;
 pub mod patches;
 pub mod players;
 pub mod routes;

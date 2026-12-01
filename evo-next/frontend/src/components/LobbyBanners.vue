@@ -12,6 +12,7 @@ const props = defineProps<{
   restartConfigured: boolean
   runningStartedAt: string | null
   busy: boolean
+  canRestart: boolean
 }>()
 const emit = defineEmits<{ apply: []; import: [] }>()
 
@@ -36,8 +37,11 @@ const describe = (l: { name: string; type: string } | undefined) => (l ? `${l.na
           </tbody>
         </table>
       </div>
-      <button type="button" class="btn btn-warning" :disabled="busy || !restartConfigured" data-test="apply" @click="emit('apply')">Aplicar cambios (reiniciar servidor)</button>
-      <p v-if="!restartConfigured" class="mt-2 mb-0 small" data-test="not-configured">
+      <button v-if="canRestart" type="button" class="btn btn-warning" :disabled="busy || !restartConfigured" data-test="apply" @click="emit('apply')">Aplicar cambios (reiniciar servidor)</button>
+      <p v-else class="mb-0 small" data-test="needs-restart-permission">
+        No tienes permiso para reiniciar el servidor: otro administrador debe aplicar los cambios.
+      </p>
+      <p v-if="canRestart && !restartConfigured" class="mt-2 mb-0 small" data-test="not-configured">
         El reinicio desde el panel no está configurado en el servidor: reinícialo manualmente para aplicar los cambios.
       </p>
     </div>

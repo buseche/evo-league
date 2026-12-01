@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { usePushMenu } from '@/composables/usePushMenu'
 import { usePolling } from '@/composables/usePolling'
 import { useServerStatusStore } from '@/stores/serverStatus'
+import { useMembersStore } from '@/stores/members'
+import type { Permission } from '@/utils/permissions'
 import OnlineBadge from '@/components/OnlineBadge.vue'
 import AppBrand from '@/components/AppBrand.vue'
 import AppFooter from '@/components/AppFooter.vue'
@@ -18,6 +20,24 @@ const serverStatus = useServerStatusStore()
 // The layout owns the only poller; views just read the shared store.
 const poller = usePolling(() => serverStatus.fetchStatus())
 onMounted(poller.start)
+
+const COUNTS_INTERVAL_MS = 60_000
+const members = useMembersStore()
+// Same single-poller pattern as the status; only approvers care about the pending badge.
+const countsPoller = usePolling(() => members.loadCounts(), COUNTS_INTERVAL_MS)
+watch(() => auth.can('players.approve'), (allowed) => (allowed ? countsPoller.start() : countsPoller.stop()), { immediate: true })
+const pendingCount = computed(() => (auth.can('players.approve') ? (members.counts?.pending ?? 0) : 0))
+
+const ADMIN_ENTRIES: Array<{ to: string; icon: string; label: string; permission: Permission | Permission[] }> = [
+  { to: '/admin/tournaments', icon: 'fa-cogs', label: 'Gestionar torneos', permission: 'tournaments.manage' },
+  { to: '/admin/patches', icon: 'fa-file-import', label: 'Parches', permission: 'patches.manage' },
+  { to: '/admin/lobbies', icon: 'fa-door-open', label: 'Lobbies', permission: 'lobbies.manage' },
+  { to: '/admin/branding', icon: 'fa-paint-brush', label: 'Marca', permission: 'branding.manage' },
+  { to: '/admin/members', icon: 'fa-users', label: 'Miembros', permission: ['players.approve', 'players.ban'] },
+  { to: '/admin/roles', icon: 'fa-user-shield', label: 'Roles', permission: 'roles.manage' },
+  { to: '/admin/audit', icon: 'fa-history', label: 'Auditoría', permission: 'roles.manage' },
+]
+const adminEntries = computed(() => ADMIN_ENTRIES.filter((e) => auth.canAny(e.permission)))
 
 const title = computed(() => route.meta.title ?? '')
 
@@ -76,24 +96,11 @@ async function onLogout(): Promise<void> {
                 <i class="nav-icon fas fa-trophy" /><p>Torneos</p>
               </RouterLink>
             </li>
-            <li v-if="auth.user?.isAdmin" class="nav-item">
-              <RouterLink to="/admin/tournaments" class="nav-link" active-class="active" @click="closeOverlay">
-                <i class="nav-icon fas fa-cogs" /><p>Administración</p>
-              </RouterLink>
-            </li>
-            <li v-if="auth.user?.isAdmin" class="nav-item">
-              <RouterLink to="/admin/patches" class="nav-link" active-class="active" @click="closeOverlay">
-                <i class="nav-icon fas fa-file-import" /><p>Parches</p>
-              </RouterLink>
-            </li>
-            <li v-if="auth.user?.isAdmin" class="nav-item">
-              <RouterLink to="/admin/lobbies" class="nav-link" active-class="active" @click="closeOverlay">
-                <i class="nav-icon fas fa-door-open" /><p>Lobbies</p>
-              </RouterLink>
-            </li>
-            <li v-if="auth.user?.isAdmin" class="nav-item">
-              <RouterLink to="/admin/branding" class="nav-link" active-class="active" @click="closeOverlay">
-                <i class="nav-icon fas fa-paint-brush" /><p>Marca</p>
+            <li v-if="adminEntries.length" class="nav-header" data-test="admin-header">ADMIN</li>
+            <li v-for="e in adminEntries" :key="e.to" class="nav-item">
+              <RouterLink :to="e.to" class="nav-link" active-class="active" @click="closeOverlay">
+                <i class="nav-icon fas" :class="e.icon" /><p>{{ e.label }}</p>
+                <span v-if="e.to === '/admin/members' && pendingCount > 0" class="badge badge-warning right" data-test="pending-badge">{{ pendingCount }}</span>
               </RouterLink>
             </li>
           </ul>

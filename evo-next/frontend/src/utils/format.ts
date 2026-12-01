@@ -14,3 +14,12 @@ export function signedClass(n: number): string {
   if (n < 0) return 'text-danger'
   return 'text-muted'
 }
+
+export function formatDay(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleDateString('es-ES', { dateStyle: 'medium' })
+}
+
+// Forum links are user-provided; anything but http(s) must not become an href.
+export const isHttpUrl = (value: string): boolean => /^https?:\/\//i.test(value)

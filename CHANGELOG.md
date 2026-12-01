@@ -16,6 +16,11 @@ a `0.1.0` antes de etiquetar.
 
 ### Added
 
+- SweetAlert2 en el frontend de `evo-next` (tema por defecto): las confirmaciones destructivas
+  (eliminar torneo borrador, lobby o parche, quitar el logo, desbanear) usan un dialogo en lugar de
+  `window.confirm`, y las acciones de administracion que antes solo cambiaban la pantalla muestran
+  un aviso breve (toast) al completarse. Los errores de validacion y del servidor siguen siendo
+  alertas en linea y los modales propios no cambian.
 - Roles y permisos en `evo-next`. Ocho permisos (`tournaments.manage`, `patches.manage`,
   `lobbies.manage`, `server.restart`, `branding.manage`, `players.approve`, `players.ban`,
   `roles.manage`) y tres roles fijos definidos en codigo: `admin` (todos los permisos),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import type { Lobby, LobbyInput } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
@@ -7,6 +7,7 @@ import LobbyBanners from '@/components/LobbyBanners.vue'
 import LobbyForm from '@/components/LobbyForm.vue'
 import LobbyList from '@/components/LobbyList.vue'
 import RestartConfirmModal from '@/components/RestartConfirmModal.vue'
+import { useNotify } from '@/composables/useNotify'
 import { useAuthStore } from '@/stores/auth'
 import { useLobbiesStore } from '@/stores/lobbies'
 import { useServerStatusStore } from '@/stores/serverStatus'
@@ -15,6 +16,7 @@ const auth = useAuthStore()
 const store = useLobbiesStore()
 const { lobbies, running, pending, restartConfigured, runningStartedAt, loading, saving, error, restarting, restartOutcome } = storeToRefs(store)
 const serverStatus = useServerStatusStore()
+const notify = useNotify()
 
 // `undefined` = form closed, `null` = creating, Lobby = editing.
 const editing = ref<Lobby | null | undefined>(undefined)
@@ -31,12 +33,24 @@ const openForm = (l: Lobby | null) => {
 async function onSave(input: LobbyInput): Promise<void> {
   const target = editing.value
   const ok = target ? await store.update(target.id, input) : await store.create(input)
-  if (ok) editing.value = undefined
-  else formError.value = error.value
+  if (ok) {
+    editing.value = undefined
+    void notify.success(target ? 'Lobby actualizado' : 'Lobby creado')
+  } else formError.value = error.value
 }
 
 async function onDelete(l: Lobby): Promise<void> {
-  if (window.confirm(`Eliminar el lobby "${l.name}"?`)) await store.remove(l.id)
+  const ok = await notify.confirm({
+    title: 'Eliminar lobby',
+    text: `Se eliminará el lobby "${l.name}".`,
+    confirmText: 'Eliminar',
+    danger: true,
+  })
+  if (ok && (await store.remove(l.id))) void notify.success('Lobby eliminado')
+}
+
+async function onImport(): Promise<void> {
+  if (await store.importRunning()) void notify.success('Lobbies importados')
 }
 
 async function openModal(): Promise<void> {
@@ -49,6 +63,11 @@ async function confirmRestart(): Promise<void> {
   showModal.value = false
   await store.restart(true)
 }
+
+// The store flips `restarting` only once the server accepted the restart request.
+watch(restarting, (on) => {
+  if (on) void notify.info('Reiniciando el servidor...')
+})
 
 onMounted(() => store.load())
 // A pending wait must not keep polling after leaving the page.
@@ -70,7 +89,7 @@ onBeforeUnmount(() => store.stopPolling())
     <LobbyBanners
       :lobbies="lobbies" :running="running" :pending="pending" :restart-configured="restartConfigured"
       :running-started-at="runningStartedAt" :busy="saving || restarting" :can-restart="auth.can('server.restart')"
-      @apply="openModal" @import="store.importRunning()"
+      @apply="openModal" @import="onImport"
     />
 
     <div class="card">

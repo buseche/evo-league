@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useNotify } from '@/composables/useNotify'
 import { usePatchesStore } from '@/stores/patches'
 import { validateTeamEdit } from '@/utils/patchTeams'
 
 const props = defineProps<{ patchId: number }>()
 
 const store = usePatchesStore()
+const notify = useNotify()
 const { teamsByPatch, teamError, savingTeam } = storeToRefs(store)
 
 type KindFilter = 'all' | 'club' | 'national'
@@ -43,7 +45,10 @@ async function save(index: number): Promise<void> {
   const check = validateTeamEdit(name.value, abbr.value)
   localError.value = check.error
   if (check.error || !check.value) return
-  if (await store.renameTeam(props.patchId, index, check.value)) editing.value = null
+  if (await store.renameTeam(props.patchId, index, check.value)) {
+    editing.value = null
+    void notify.success('Equipo renombrado')
+  }
 }
 
 onMounted(() => store.loadTeams(props.patchId))

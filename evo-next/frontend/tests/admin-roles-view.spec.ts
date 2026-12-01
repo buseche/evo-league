@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { notify, resetNotify } from './notifyMock'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import AdminRolesView from '@/views/AdminRolesView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { jsonResponse } from './fixtures'
 import { assignment, bodyOf, callsTo, catalogFixture, mockRoutes, problem, sessionUser, type Handler } from './adminFixtures'
+
+vi.mock('@/composables/useNotify', async () => (await import('./notifyMock')).notifyModule())
 
 const LIST = 'GET /api/admin/roles/assignments'
 
@@ -22,7 +25,10 @@ async function mountView(items = [assignment(1, { name: 'Me' }), assignment(2, {
   return { w, f }
 }
 
-beforeEach(() => vi.unstubAllGlobals())
+beforeEach(() => {
+  vi.unstubAllGlobals()
+  resetNotify()
+})
 
 describe('AdminRolesView', () => {
   it('renders the role x permission matrix with check marks', async () => {
@@ -74,6 +80,7 @@ describe('AdminRolesView', () => {
     expect(bodyOf(callsTo(f, 'PUT /api/admin/roles/assignments/2')[0])).toEqual({ roles: ['moderator', 'organizer'] })
     expect(w.findAll('[data-test="assignment-row"]')[1]!.find('[data-test="save"]').attributes('disabled')).toBeDefined()
     expect(w.find('[data-test="row-error"]').exists()).toBe(false)
+    expect(notify.success).toHaveBeenCalledWith('Roles guardados')
   })
 
   it.each([[409, 'No puedes quitar al ultimo administrador'], [422, 'Rol desconocido']])('shows the %i message inline on that row', async (status, detail) => {
@@ -83,6 +90,7 @@ describe('AdminRolesView', () => {
     await row.find('[data-test="save"]').trigger('click')
     await flushPromises()
     expect(w.findAll('[data-test="assignment-row"]')[1]!.find('[data-test="row-error"]').text()).toBe(detail)
+    expect(notify.success).not.toHaveBeenCalled()
     expect(w.findAll('[data-test="assignment-row"]')[0]!.find('[data-test="row-error"]').exists()).toBe(false)
   })
 

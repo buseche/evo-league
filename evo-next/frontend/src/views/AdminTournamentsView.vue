@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { useNotify } from '@/composables/useNotify'
 import { usePatchesStore } from '@/stores/patches'
 import { useTournamentsStore } from '@/stores/tournaments'
 import { toPayload, validateTournamentForm, type FormErrors, type TournamentFormInput } from '@/utils/tournamentForm'
@@ -10,6 +11,7 @@ import { toPayload, validateTournamentForm, type FormErrors, type TournamentForm
 const store = useTournamentsStore()
 const { list, loading, error } = storeToRefs(store)
 const patches = usePatchesStore()
+const notify = useNotify()
 
 const showForm = ref(false)
 const errors = ref<FormErrors>({})
@@ -21,11 +23,18 @@ async function submit(): Promise<void> {
   if (await store.create(toPayload(form))) {
     form.name = ''
     showForm.value = false
+    void notify.success('Torneo creado')
   }
 }
 
 async function onDelete(id: number): Promise<void> {
-  if (window.confirm('Eliminar este torneo borrador?')) await store.remove(id)
+  const ok = await notify.confirm({
+    title: 'Eliminar torneo',
+    text: 'Se eliminará este torneo borrador.',
+    confirmText: 'Eliminar',
+    danger: true,
+  })
+  if (ok && (await store.remove(id))) void notify.success('Torneo eliminado')
 }
 
 onMounted(() => {

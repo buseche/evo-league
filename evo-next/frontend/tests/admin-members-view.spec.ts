@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { notify, resetNotify } from './notifyMock'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import AdminMembersView from '@/views/AdminMembersView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { jsonResponse } from './fixtures'
 import { bodyOf, callsTo, member, mockRoutes, problem, sessionUser, type Handler } from './adminFixtures'
+
+vi.mock('@/composables/useNotify', async () => (await import('./notifyMock')).notifyModule())
 
 const counts = { pending: 2, active: 5, banned: 1, rejected: 3 }
 const LIST = 'GET /api/admin/members?status=pending&limit=25'
@@ -25,6 +28,7 @@ async function mountView(permissions: string[], extra: Record<string, Handler> =
 
 beforeEach(() => {
   vi.unstubAllGlobals()
+  resetNotify()
   document.body.innerHTML = ''
 })
 
@@ -67,6 +71,7 @@ describe('AdminMembersView', () => {
     expect(w.findAll('[data-test="member-row"]')).toHaveLength(1)
     expect(w.find('[data-test="tab-pending"]').text()).toContain('1')
     expect(w.find('[data-test="tab-active"]').text()).toContain('6')
+    expect(notify.success).toHaveBeenCalledWith('Jugador aprobado')
   })
 
   it('shows an inline error when approve fails', async () => {
@@ -95,6 +100,7 @@ describe('AdminMembersView', () => {
     expect(bodyOf(callsTo(f, 'POST /api/admin/members/1/reject')[0])).toEqual({ reason: 'Serial duplicado' })
     expect(w.find('[data-test="modal"]').exists()).toBe(false)
     expect(w.findAll('[data-test="member-row"]')).toHaveLength(1)
+    expect(notify.success).toHaveBeenCalledWith('Solicitud rechazada')
   })
 
   it('closes the modal with Escape and Cancel', async () => {
@@ -125,6 +131,7 @@ describe('AdminMembersView', () => {
       await flushPromises()
       expect(bodyOf(callsTo(f, 'POST /api/admin/members/3/ban')[0])).toEqual({ reason: 'insultos' })
       expect(w.findAll('[data-test="member-row"]')).toHaveLength(0)
+      expect(notify.success).toHaveBeenCalledWith('Jugador baneado')
     })
 
     it('sends preset days and forum link', async () => {
@@ -159,6 +166,7 @@ describe('AdminMembersView', () => {
       await flushPromises()
       expect(w.find('[data-test="modal-error"]').text()).toBe('Ya baneado')
       expect(w.find('[data-test="modal"]').exists()).toBe(true)
+      expect(notify.success).not.toHaveBeenCalled()
     })
 
     it('warn keeps the row unchanged and closes the modal', async () => {
@@ -171,6 +179,7 @@ describe('AdminMembersView', () => {
       expect(bodyOf(callsTo(f, 'POST /api/admin/members/3/warn')[0])).toEqual({ reason: 'cuidado', days: 7 })
       expect(w.find('[data-test="modal"]').exists()).toBe(false)
       expect(w.findAll('[data-test="member-row"]')).toHaveLength(1)
+      expect(notify.success).toHaveBeenCalledWith('Advertencia enviada')
     })
   })
 
@@ -184,12 +193,15 @@ describe('AdminMembersView', () => {
     await flushPromises()
     expect(w.find('[data-test="ban-info"]').text()).toContain('spam')
     expect(w.find('[data-test="ban-info"]').text()).toContain('hasta')
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
-    await w.find('[data-test="unban"]').trigger('click')
-    expect(callsTo(f, 'POST /api/admin/members/4/unban')).toHaveLength(0)
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
+    notify.confirm.mockResolvedValueOnce(false)
     await w.find('[data-test="unban"]').trigger('click')
     await flushPromises()
+    expect(callsTo(f, 'POST /api/admin/members/4/unban')).toHaveLength(0)
+    expect(notify.success).not.toHaveBeenCalled()
+    await w.find('[data-test="unban"]').trigger('click')
+    await flushPromises()
+    expect(notify.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringContaining('Player4') }))
+    expect(notify.success).toHaveBeenCalledWith('Jugador desbaneado')
     expect(callsTo(f, 'POST /api/admin/members/4/unban')).toHaveLength(1)
     expect(w.findAll('[data-test="member-row"]')).toHaveLength(0)
   })

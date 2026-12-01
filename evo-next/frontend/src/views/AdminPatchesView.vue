@@ -4,11 +4,13 @@ import { storeToRefs } from 'pinia'
 import type { PatchFormat } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import PatchTeamsPanel from '@/components/PatchTeamsPanel.vue'
+import { useNotify } from '@/composables/useNotify'
 import { usePatchesStore } from '@/stores/patches'
 import { defaultName, detectFormat, FORMAT_LABEL, isValidHash, MAX_PATCH_BYTES } from '@/utils/patchImport'
 import { formatDate } from '@/utils/format'
 
 const store = usePatchesStore()
+const notify = useNotify()
 const { list, preview, loading, error } = storeToRefs(store)
 
 const file = ref<File | null>(null)
@@ -62,6 +64,7 @@ async function doImport(): Promise<void> {
     file.value = null
     name.value = ''
     hash.value = ''
+    void notify.success('Parche importado')
   }
 }
 
@@ -70,7 +73,13 @@ const toggleTeams = (id: number) => {
 }
 
 async function onDelete(id: number, patchName: string): Promise<void> {
-  if (window.confirm(`Eliminar el parche "${patchName}"?`)) await store.remove(id)
+  const ok = await notify.confirm({
+    title: 'Eliminar parche',
+    text: `Se eliminará el parche "${patchName}".`,
+    confirmText: 'Eliminar',
+    danger: true,
+  })
+  if (ok && (await store.remove(id))) void notify.success('Parche eliminado')
 }
 
 onMounted(() => store.load())

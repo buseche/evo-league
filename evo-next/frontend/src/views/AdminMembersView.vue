@@ -5,6 +5,7 @@ import type { Member, MemberFilter } from '@/api/adminTypes'
 import EmptyState from '@/components/EmptyState.vue'
 import MemberActionModal, { type ActionMode, type ActionPayload } from '@/components/MemberActionModal.vue'
 import MemberTable from '@/components/MemberTable.vue'
+import { useNotify } from '@/composables/useNotify'
 import { useAuthStore } from '@/stores/auth'
 import { useMembersStore } from '@/stores/members'
 
@@ -18,6 +19,7 @@ const TABS: Array<{ key: MemberFilter; label: string }> = [
 
 const auth = useAuthStore()
 const store = useMembersStore()
+const notify = useNotify()
 const { filter, query, items, nextCursor, counts, loading, error } = storeToRefs(store)
 
 const canApprove = computed(() => auth.can('players.approve'))
@@ -50,13 +52,17 @@ async function withBusy(task: () => Promise<string | null>): Promise<string | nu
   }
 }
 
-async function runRow(task: () => Promise<string | null>): Promise<void> {
+async function runRow(task: () => Promise<string | null>, done?: string): Promise<void> {
   actionError.value = await withBusy(task)
+  if (done && !actionError.value) void notify.success(done)
 }
 
-function onUnban(m: Member): void {
-  if (window.confirm(`Desbanear a ${m.name}?`)) void runRow(() => store.unban(m))
+async function onUnban(m: Member): Promise<void> {
+  const ok = await notify.confirm({ title: 'Desbanear jugador', text: `Se levantará el ban de ${m.name}.`, confirmText: 'Desbanear' })
+  if (ok) await runRow(() => store.unban(m), 'Jugador desbaneado')
 }
+
+const DONE: Record<ActionMode, string> = { reject: 'Solicitud rechazada', ban: 'Jugador baneado', warn: 'Advertencia enviada' }
 
 function openModal(mode: ActionMode, member: Member): void {
   modalError.value = null
@@ -71,7 +77,10 @@ async function onModalSubmit(p: ActionPayload): Promise<void> {
     return mode === 'ban' ? store.ban(member, p) : store.warn(member, p)
   })
   modalError.value = err
-  if (!err) modal.value = null
+  if (!err) {
+    modal.value = null
+    void notify.success(DONE[mode])
+  }
 }
 
 onMounted(() => {
@@ -104,7 +113,7 @@ onBeforeUnmount(() => clearTimeout(timer))
         <div class="table-responsive">
           <MemberTable
             v-if="items.length" :members="items" :can-approve="canApprove" :can-ban="canBan" :busy="busy"
-            @approve="(m) => runRow(() => store.approve(m))" @reject="(m) => openModal('reject', m)"
+            @approve="(m) => runRow(() => store.approve(m), 'Jugador aprobado')" @reject="(m) => openModal('reject', m)"
             @ban="(m) => openModal('ban', m)" @warn="(m) => openModal('warn', m)" @unban="onUnban"
           />
         </div>

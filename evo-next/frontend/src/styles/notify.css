@@ -1,0 +1,4 @@
+/* El toast arranca bajo la barra superior de AdminLTE (57px) para no tapar el menu de usuario. */
+body.swal2-toast-shown .swal2-container.swal2-top-end.evo-toast {
+  top: 57px;
+}

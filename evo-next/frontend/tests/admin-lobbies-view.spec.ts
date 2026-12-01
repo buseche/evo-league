@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { notify, resetNotify } from './notifyMock'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import AdminLobbiesView from '@/views/AdminLobbiesView.vue'
 import { jsonResponse, lobby, running, serverStatusFixture, stateFixture } from './fixtures'
 import type { LobbiesState } from '@/api/types'
+
+vi.mock('@/composables/useNotify', async () => (await import('./notifyMock')).notifyModule())
 
 type Handler = (init: RequestInit | undefined) => Response | Promise<Response>
 
@@ -40,7 +43,10 @@ const pendingState = stateFixture({
   pending: true,
 })
 
-beforeEach(() => vi.unstubAllGlobals())
+beforeEach(() => {
+  vi.unstubAllGlobals()
+  resetNotify()
+})
 afterEach(() => vi.useRealTimers())
 
 describe('AdminLobbiesView', () => {
@@ -96,6 +102,7 @@ describe('AdminLobbiesView', () => {
     expect(calls(f, 'POST /api/admin/lobbies/import-running')).toHaveLength(1)
     expect(w.findAll('[data-test="lobby-row"]')).toHaveLength(1)
     expect(w.find('[data-test="import-banner"]').exists()).toBe(false)
+    expect(notify.success).toHaveBeenCalledWith('Lobbies importados')
   })
 
   it('opens the modal with online users and restarts only after the explicit confirm', async () => {
@@ -133,6 +140,7 @@ describe('AdminLobbiesView', () => {
     expect(polled).toBe(1)
     expect(w.find('[data-test="restarting"]').exists()).toBe(false)
     expect(w.find('[data-test="restart-success"]').exists()).toBe(true)
+    expect(notify.info).toHaveBeenCalledWith('Reiniciando el servidor...')
     expect(w.find('[data-test="pending-banner"]').exists()).toBe(false)
   })
 
@@ -170,14 +178,17 @@ describe('AdminLobbiesView', () => {
     expect(f.mock.calls.length).toBe(n)
   })
 
-  it('deletes only after window.confirm', async () => {
+  it('deletes only after the confirmation resolves true', async () => {
     const { w, f } = await mountView(stateFixture(), { 'DELETE /api/admin/lobbies/2': () => new Response(null, { status: 204 }) })
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
-    await w.findAll('[data-test="delete"]')[1]!.trigger('click')
-    expect(calls(f, 'DELETE /api/admin/lobbies/2')).toHaveLength(0)
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
+    notify.confirm.mockResolvedValueOnce(false)
     await w.findAll('[data-test="delete"]')[1]!.trigger('click')
     await flushPromises()
+    expect(calls(f, 'DELETE /api/admin/lobbies/2')).toHaveLength(0)
+    expect(notify.success).not.toHaveBeenCalled()
+    await w.findAll('[data-test="delete"]')[1]!.trigger('click')
+    await flushPromises()
+    expect(notify.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ danger: true, text: expect.stringContaining('Lobby 2') }))
+    expect(notify.success).toHaveBeenCalledWith('Lobby eliminado')
     expect(calls(f, 'DELETE /api/admin/lobbies/2')).toHaveLength(1)
     expect(w.findAll('[data-test="lobby-row"]')).toHaveLength(2)
   })
@@ -192,6 +203,7 @@ describe('AdminLobbiesView', () => {
     expect(w.find('[data-test="form-panel"]').exists()).toBe(false)
     expect(w.findAll('[data-test="lobby-row"]')).toHaveLength(4)
     expect(w.find('[data-test="pending-banner"]').exists()).toBe(true)
+    expect(notify.success).toHaveBeenCalledWith('Lobby creado')
   })
 
   it('reorders with the arrow buttons and shows the error on rollback', async () => {

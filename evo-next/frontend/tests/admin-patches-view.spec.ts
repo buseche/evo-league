@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { notify, resetNotify } from './notifyMock'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import AdminPatchesView from '@/views/AdminPatchesView.vue'
 import { detectFormat, defaultName, isValidHash } from '@/utils/patchImport'
 import { jsonResponse } from './fixtures'
+
+vi.mock('@/composables/useNotify', async () => (await import('./notifyMock')).notifyModule())
 
 const previewData = {
   format: 'of', teamCount: 3, playerCount: 60,
@@ -31,7 +34,10 @@ async function pick(w: ReturnType<typeof mount>, fileName: string, size = 10) {
   return file
 }
 
-beforeEach(() => vi.unstubAllGlobals())
+beforeEach(() => {
+  vi.unstubAllGlobals()
+  resetNotify()
+})
 
 describe('patch import helpers', () => {
   it('detects the format from the file name', () => {
@@ -56,12 +62,15 @@ describe('AdminPatchesView', () => {
     const { w, f } = await mountView([() => Promise.resolve(new Response(null, { status: 204 }))])
     expect(w.findAll('[data-test="patch-row"]')).toHaveLength(1)
     expect(w.text()).toContain('Evo 2026')
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
-    await w.find('[data-test="delete"]').trigger('click')
-    expect(f).toHaveBeenCalledTimes(1)
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
+    notify.confirm.mockResolvedValueOnce(false)
     await w.find('[data-test="delete"]').trigger('click')
     await flushPromises()
+    expect(f).toHaveBeenCalledTimes(1)
+    expect(notify.success).not.toHaveBeenCalled()
+    await w.find('[data-test="delete"]').trigger('click')
+    await flushPromises()
+    expect(notify.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ danger: true }))
+    expect(notify.success).toHaveBeenCalledWith('Parche eliminado')
     expect(f.mock.calls[1]?.[1]).toMatchObject({ method: 'DELETE' })
     expect(w.findAll('[data-test="patch-row"]')).toHaveLength(0)
   })
@@ -103,6 +112,7 @@ describe('AdminPatchesView', () => {
     expect(f.mock.calls[2]?.[0]).toBe(`/api/admin/patches?format=csv&name=teams&sixPatchHash=${'b'.repeat(32)}`)
     expect(w.findAll('[data-test="patch-row"]')).toHaveLength(2)
     expect(w.find('[data-test="preview-panel"]').exists()).toBe(false)
+    expect(notify.success).toHaveBeenCalledWith('Parche importado')
   })
 
   it('blocks import on an invalid hash and when the format changes after preview', async () => {
@@ -186,6 +196,7 @@ describe('AdminPatchesView teams panel', () => {
     expect(w.find('[data-test="edit-name"]').exists()).toBe(false)
     expect(w.findAll('[data-test="badge-renamed"]')).toHaveLength(2)
     expect(w.text()).toContain('Bolivia')
+    expect(notify.success).toHaveBeenCalledWith('Equipo renombrado')
   })
 
   it('blocks saving an empty name or an abbreviation over 16 chars, and cancel restores the row', async () => {

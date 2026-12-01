@@ -8,12 +8,14 @@ import PlayerPicker from '@/components/PlayerPicker.vue'
 import ScoreEditor from '@/components/ScoreEditor.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import TeamSelect from '@/components/TeamSelect.vue'
+import { useNotify } from '@/composables/useNotify'
 import { useTournamentsStore } from '@/stores/tournaments'
 import { entryNames, groupByRound } from '@/utils/tournament'
 
 const route = useRoute()
 const id = Number(route.params.id)
 const store = useTournamentsStore()
+const notify = useNotify()
 const { detail, loading, error } = storeToRefs(store)
 
 const selected = ref<AdminPlayer[]>([])
@@ -68,11 +70,20 @@ watch(
 
 async function draw(mode: 'random' | 'seeded'): Promise<void> {
   // Entries must be persisted first so the draw (and seed order) uses the picker state.
-  if (await store.saveEntries(id, entries())) await store.draw(id, mode)
+  if ((await store.saveEntries(id, entries())) && (await store.draw(id, mode))) void notify.success('Grupos sorteados')
 }
 
-const saveEntries = () => store.saveEntries(id, entries())
-const onSave = (m: TournamentMatch, p: ScorePayload) => store.saveScore(id, m.id, p)
+async function saveEntries(): Promise<void> {
+  if (await store.saveEntries(id, entries())) void notify.success('Lista de jugadores guardada')
+}
+
+async function onSave(m: TournamentMatch, p: ScorePayload): Promise<void> {
+  if (await store.saveScore(id, m.id, p)) void notify.success('Resultado guardado')
+}
+
+async function onKnockout(): Promise<void> {
+  if (await store.startKnockout(id)) void notify.success('Eliminatoria generada')
+}
 
 onMounted(() => store.loadDetail(id))
 </script>
@@ -108,7 +119,7 @@ onMounted(() => store.loadDetail(id))
         <div class="card-header">
           <h3 class="card-title">Fase de grupos</h3>
           <div v-if="t.status === 'groups'" class="card-tools">
-            <button type="button" class="btn btn-sm btn-warning" :disabled="!allGroupPlayed || loading" data-test="knockout" @click="store.startKnockout(id)">Generar eliminatoria</button>
+            <button type="button" class="btn btn-sm btn-warning" :disabled="!allGroupPlayed || loading" data-test="knockout" @click="onKnockout">Generar eliminatoria</button>
           </div>
         </div>
         <div class="card-body">

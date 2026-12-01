@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { notify, resetNotify } from './notifyMock'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import AdminBrandingView from '@/views/AdminBrandingView.vue'
 import { useBrandingStore } from '@/stores/branding'
 import { validateLogo, validateSiteName } from '@/utils/branding'
 import { jsonResponse } from './fixtures'
+
+vi.mock('@/composables/useNotify', async () => (await import('./notifyMock')).notifyModule())
 
 function mountView(initial: { siteName?: string; hasLogo?: boolean; logoVersion?: string | null } = {}) {
   const f = vi.fn()
@@ -25,7 +28,10 @@ async function pick(w: ReturnType<typeof mount>, type: string, size = 10, name =
   return file
 }
 
-beforeEach(() => vi.unstubAllGlobals())
+beforeEach(() => {
+  vi.unstubAllGlobals()
+  resetNotify()
+})
 
 describe('branding validators', () => {
   it('accepts allowed types within 1 MB, rejects the rest', () => {
@@ -73,6 +79,7 @@ describe('AdminBrandingView', () => {
     expect(store.logoVersion).toBe('v9')
     expect(w.find('[data-test="preview"] [data-test="brand-logo"]').attributes('src')).toBe('/api/branding/logo?v=v9')
     expect(w.find('[data-test="upload"]').attributes('disabled')).toBeDefined()
+    expect(notify.success).toHaveBeenCalledWith('Logo subido')
   })
 
   it('shows the server error when the upload is rejected', async () => {
@@ -82,17 +89,21 @@ describe('AdminBrandingView', () => {
     await w.find('[data-test="upload"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-test="error"]').text()).toBe('Imagen inválida')
+    expect(notify.success).not.toHaveBeenCalled()
   })
 
   it('removes the logo only after confirmation', async () => {
     const { w, f, store } = mountView({ hasLogo: true, logoVersion: 'v1' })
     f.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
-    await w.find('[data-test="remove"]').trigger('click')
-    expect(f).not.toHaveBeenCalled()
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
+    notify.confirm.mockResolvedValueOnce(false)
     await w.find('[data-test="remove"]').trigger('click')
     await flushPromises()
+    expect(f).not.toHaveBeenCalled()
+    expect(notify.success).not.toHaveBeenCalled()
+    await w.find('[data-test="remove"]').trigger('click')
+    await flushPromises()
+    expect(notify.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ danger: true }))
+    expect(notify.success).toHaveBeenCalledWith('Logo eliminado')
     expect(f.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
     expect(store.hasLogo).toBe(false)
     expect(w.find('[data-test="preview"] [data-test="brand-text"]').exists()).toBe(true)
@@ -117,5 +128,6 @@ describe('AdminBrandingView', () => {
     await flushPromises()
     expect(f.mock.calls[0]?.[1]).toMatchObject({ method: 'PUT', body: '{"siteName":"Mi Liga"}' })
     expect(store.siteName).toBe('Mi Liga')
+    expect(notify.success).toHaveBeenCalledWith('Nombre del sitio guardado')
   })
 })

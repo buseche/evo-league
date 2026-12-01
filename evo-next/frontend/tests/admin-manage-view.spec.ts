@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { notify, resetNotify } from './notifyMock'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import AdminTournamentManageView from '@/views/AdminTournamentManageView.vue'
 import { detailFixture, jsonResponse, tMatch } from './fixtures'
 import type { TournamentDetail } from '@/api/types'
+
+vi.mock('@/composables/useNotify', async () => (await import('./notifyMock')).notifyModule())
 
 const teams = [
   { index: 0, name: 'Brasil', abbr: 'BRA', kind: 'national', renamed: false },
@@ -23,7 +26,10 @@ async function mountWith(detail: TournamentDetail, fetchMock?: ReturnType<typeof
   return w
 }
 
-beforeEach(() => vi.unstubAllGlobals())
+beforeEach(() => {
+  vi.unstubAllGlobals()
+  resetNotify()
+})
 
 describe('AdminTournamentManageView', () => {
   it('draft: draw buttons stay disabled until 2*numGroups players', async () => {
@@ -132,5 +138,34 @@ describe('AdminTournamentManageView', () => {
     await flushPromises()
     const put = f.mock.calls.find((c) => c[1]?.method === 'PUT')!
     expect(JSON.parse(put[1].body).entries[0]).toEqual({ playerId: 101, teamIndex: null })
+    expect(notify.success).toHaveBeenCalledWith('Lista de jugadores guardada')
+  })
+
+  it('toasts after a draw and after generating the knockout, but not on failure', async () => {
+    const d = detailFixture()
+    d.tournament.status = 'draft'
+    d.tournament.numGroups = 2
+    const f = vi.fn().mockImplementation((_u: string, init?: RequestInit) => Promise.resolve(jsonResponse(init?.method === 'PUT' || init?.method === 'POST' ? {} : d)))
+    const w = await mountWith(d, f)
+    await w.find('[data-test="draw-random"]').trigger('click')
+    await flushPromises()
+    expect(notify.success).toHaveBeenCalledWith('Grupos sorteados')
+
+    notify.success.mockClear()
+    const failing = vi.fn().mockImplementation((_u: string, init?: RequestInit) =>
+      Promise.resolve(init?.method === 'POST' ? jsonResponse({ type: 'x', title: 'E', status: 409, detail: 'Ya sorteado' }, 409) : jsonResponse(init?.method === 'PUT' ? {} : d)))
+    const w2 = await mountWith(d, failing)
+    await w2.find('[data-test="draw-random"]').trigger('click')
+    await flushPromises()
+    expect(w2.find('[data-test="error"]').text()).toBe('Ya sorteado')
+    expect(notify.success).not.toHaveBeenCalled()
+
+    const g = detailFixture()
+    g.tournament.status = 'groups'
+    g.matches = [tMatch(1, { status: 'played', homeScore: 1, awayScore: 0 })]
+    const w3 = await mountWith(g)
+    await w3.find('[data-test="knockout"]').trigger('click')
+    await flushPromises()
+    expect(notify.success).toHaveBeenCalledWith('Eliminatoria generada')
   })
 })

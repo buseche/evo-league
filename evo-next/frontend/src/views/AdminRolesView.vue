@@ -4,11 +4,13 @@ import { storeToRefs } from 'pinia'
 import EmptyState from '@/components/EmptyState.vue'
 import RoleAssignmentRow from '@/components/RoleAssignmentRow.vue'
 import RolesMatrix from '@/components/RolesMatrix.vue'
+import { useNotify } from '@/composables/useNotify'
 import { useAuthStore } from '@/stores/auth'
 import { useRolesStore } from '@/stores/roles'
 
 const auth = useAuthStore()
 const store = useRolesStore()
+const notify = useNotify()
 const { catalog, assignments, nextCursor, loading, error, savingId, rowErrors } = storeToRefs(store)
 
 const search = ref('')
@@ -17,6 +19,10 @@ let timer: ReturnType<typeof setTimeout> | undefined
 function onSearch(): void {
   clearTimeout(timer)
   timer = setTimeout(() => void store.search(search.value), 300)
+}
+
+async function onSave(playerId: number, roles: string[]): Promise<void> {
+  if (await store.save(playerId, roles)) void notify.success('Roles guardados')
 }
 
 onMounted(() => {
@@ -50,7 +56,7 @@ onBeforeUnmount(() => clearTimeout(timer))
               <RoleAssignmentRow
                 v-for="a in assignments" :key="a.playerId" :assignment="a" :roles="catalog.roles"
                 :is-self="a.playerId === auth.user?.id" :saving="savingId === a.playerId" :error="rowErrors[a.playerId] ?? null"
-                @save="(roles) => store.save(a.playerId, roles)"
+                @save="(roles) => onSave(a.playerId, roles)"
               />
             </tbody>
           </table>

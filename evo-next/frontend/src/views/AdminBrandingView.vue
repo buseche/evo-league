@@ -2,10 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import AppBrand from '@/components/AppBrand.vue'
+import { useNotify } from '@/composables/useNotify'
 import { useBrandingStore } from '@/stores/branding'
 import { SITE_NAME_MAX, validateLogo, validateSiteName } from '@/utils/branding'
 
 const store = useBrandingStore()
+const notify = useNotify()
 const { siteName, hasLogo, loading, error } = storeToRefs(store)
 
 const file = ref<File | null>(null)
@@ -32,16 +34,23 @@ async function doUpload(): Promise<void> {
   if (await store.uploadLogo(file.value)) {
     file.value = null
     if (fileInput.value) fileInput.value.value = ''
+    void notify.success('Logo subido')
   }
 }
 
 async function doRemove(): Promise<void> {
-  if (window.confirm('Quitar el logo y volver a mostrar el nombre del sitio?')) await store.removeLogo()
+  const ok = await notify.confirm({
+    title: 'Quitar logo',
+    text: 'Se volverá a mostrar el nombre del sitio.',
+    confirmText: 'Quitar',
+    danger: true,
+  })
+  if (ok && (await store.removeLogo())) void notify.success('Logo eliminado')
 }
 
 async function doSaveName(): Promise<void> {
   if (nameError.value) return
-  await store.saveSiteName(nameDraft.value.trim())
+  if (await store.saveSiteName(nameDraft.value.trim())) void notify.success('Nombre del sitio guardado')
 }
 </script>
 

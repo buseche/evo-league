@@ -105,4 +105,16 @@ describe('router guards', () => {
     await router.push('/admin/lobbies')
     expect(router.currentRoute.value.name).toBe('admin-lobbies')
   })
+
+  it('guards /admin/branding for non-admins and guests, allows admins', async () => {
+    let router = setup({ id: 1, name: 'a', isAdmin: false })
+    await router.push('/admin/branding')
+    expect(router.currentRoute.value.path).toBe('/')
+    router = setup(null)
+    await router.push('/admin/branding')
+    expect(router.currentRoute.value.path).toBe('/login')
+    router = setup({ id: 1, name: 'a', isAdmin: true })
+    await router.push('/admin/branding')
+    expect(router.currentRoute.value.name).toBe('admin-branding')
+  })
 })

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiDelete, apiGet, apiPost, apiPostRaw, apiPut, setUnauthorizedHandler } from '@/api/client'
+import { ApiError, apiDelete, apiGet, apiPost, apiPostRaw, apiPut, apiPutRaw, setUnauthorizedHandler } from '@/api/client'
 
 function mockFetch(status: number, body: unknown, contentType = 'application/json') {
   const fn = vi.fn().mockResolvedValue(
@@ -82,5 +82,31 @@ describe('apiPostRaw', () => {
     setUnauthorizedHandler(hook)
     await expect(apiPostRaw('/api/p', new Blob(['x']))).rejects.toBeInstanceOf(ApiError)
     expect(hook).toHaveBeenCalledOnce()
+  })
+})
+
+describe('apiPutRaw', () => {
+  it('sends the bytes untouched with PUT, octet-stream and query handling', async () => {
+    const fetchMock = mockFetch(200, { ok: true, data: { hasLogo: true } })
+    const body = new Uint8Array([1, 2]).buffer
+    await expect(apiPutRaw('/api/l', body, { a: 'b c', skip: undefined, empty: '' })).resolves.toEqual({ hasLogo: true })
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/l?a=b+c')
+    expect(init.method).toBe('PUT')
+    expect(init.body).toBe(body)
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/octet-stream')
+  })
+
+  it('maps problems to ApiError and fires the 401 hook', async () => {
+    mockFetch(401, { type: 'about:blank', title: 'Unauthorized', status: 401, detail: 'no' }, 'application/problem+json')
+    const hook = vi.fn()
+    setUnauthorizedHandler(hook)
+    await expect(apiPutRaw('/api/l', new Blob(['x']))).rejects.toBeInstanceOf(ApiError)
+    expect(hook).toHaveBeenCalledOnce()
+  })
+
+  it('exposes 413 and 422 problems', async () => {
+    mockFetch(413, { type: 'about:blank', title: 'Too large', status: 413, detail: 'grande' }, 'application/problem+json')
+    await expect(apiPutRaw('/api/l', new Blob(['x']))).rejects.toMatchObject({ status: 413, detail: 'grande' })
   })
 })

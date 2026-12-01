@@ -69,13 +69,18 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 // Uploads send the file bytes untouched; metadata travels in the query string.
-export function apiPostRaw<T>(path: string, body: ArrayBuffer | Blob, query: Record<string, string | undefined> = {}): Promise<T> {
+function rawRequest<T>(method: string, path: string, body: ArrayBuffer | Blob, query: Record<string, string | undefined>): Promise<T> {
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') params.set(k, v)
   const qs = params.toString()
   const headers = { Accept: 'application/json', 'Content-Type': 'application/octet-stream' }
-  return send<T>(qs ? `${path}?${qs}` : path, { method: 'POST', credentials: 'same-origin', headers, body })
+  return send<T>(qs ? `${path}?${qs}` : path, { method, credentials: 'same-origin', headers, body })
 }
+
+export const apiPostRaw = <T>(path: string, body: ArrayBuffer | Blob, query: Record<string, string | undefined> = {}) =>
+  rawRequest<T>('POST', path, body, query)
+export const apiPutRaw = <T>(path: string, body: ArrayBuffer | Blob, query: Record<string, string | undefined> = {}) =>
+  rawRequest<T>('PUT', path, body, query)
 
 export const apiGet = <T>(path: string) => request<T>('GET', path)
 export const apiPost = <T>(path: string, body?: unknown) => request<T>('POST', path, body)

@@ -6,6 +6,8 @@ import { usePushMenu } from '@/composables/usePushMenu'
 import { usePolling } from '@/composables/usePolling'
 import { useServerStatusStore } from '@/stores/serverStatus'
 import OnlineBadge from '@/components/OnlineBadge.vue'
+import AppBrand from '@/components/AppBrand.vue'
+import AppFooter from '@/components/AppFooter.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -54,7 +56,7 @@ async function onLogout(): Promise<void> {
 
     <aside class="main-sidebar sidebar-dark-primary elevation-4">
       <RouterLink to="/" class="brand-link">
-        <span class="brand-text font-weight-light">evo-League</span>
+        <AppBrand />
       </RouterLink>
       <div class="sidebar">
         <nav class="mt-2">
@@ -89,6 +91,11 @@ async function onLogout(): Promise<void> {
                 <i class="nav-icon fas fa-door-open" /><p>Lobbies</p>
               </RouterLink>
             </li>
+            <li v-if="auth.user?.isAdmin" class="nav-item">
+              <RouterLink to="/admin/branding" class="nav-link" active-class="active" @click="closeOverlay">
+                <i class="nav-icon fas fa-paint-brush" /><p>Marca</p>
+              </RouterLink>
+            </li>
           </ul>
         </nav>
       </div>
@@ -113,9 +120,7 @@ async function onLogout(): Promise<void> {
       </section>
     </div>
 
-    <footer class="main-footer">
-      <strong>evo-League</strong> &middot; PES6 online
-    </footer>
+    <AppFooter />
     <div id="sidebar-overlay" @click="closeOverlay" />
   </div>
 </template>

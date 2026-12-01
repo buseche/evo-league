@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
+import AppBrand from '@/components/AppBrand.vue'
+import AppFooter from '@/components/AppFooter.vue'
 
 // AdminLTE styles the auth screens through a body class.
 onMounted(() => document.body.classList.add('login-page'))
@@ -9,12 +11,13 @@ onBeforeUnmount(() => document.body.classList.remove('login-page'))
 <template>
   <div class="login-box">
     <div class="login-logo">
-      <b>evo</b>-League
+      <AppBrand :max-height="60" />
     </div>
     <div class="card">
       <div class="card-body login-card-body">
         <slot />
       </div>
     </div>
+    <AppFooter guest />
   </div>
 </template>

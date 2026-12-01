@@ -245,3 +245,14 @@ export interface RestartResult {
   accepted: boolean
   onlineUsers: number
 }
+
+export interface Branding {
+  siteName: string
+  hasLogo: boolean
+  logoVersion: string | null
+}
+
+export interface LogoUploadResult {
+  hasLogo: true
+  logoVersion: string
+}

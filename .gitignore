@@ -1,2 +1,7 @@
 # Third-party patch option files used as local test data; not redistributed from this repo
 op_files/
+
+# Deployment secrets (the VPS guide recommends keeping them in a .env file)
+.env
+.env.*
+!.env.example

@@ -98,3 +98,14 @@ Many thanks to:
 * All administrators, moderators and players developing the site over the years
 
 *IkeC &copy; 2015*
+
+
+## evo-next (nueva web)
+
+`evo-next/` is a rewrite of the evo-League web in Rust (Axum) and Vue 3 (AdminLTE). It runs
+alongside the legacy PHP site and Sixserver on the same MySQL database, and adds a self-hosted
+STUN responder, tournaments, patch import, web-managed lobbies and branding.
+
+- Release history: [CHANGELOG.md](CHANGELOG.md)
+- Documentation (architecture, VPS deployment, configuration, operations, admin guide,
+  troubleshooting): [evo-next/docs/README.md](evo-next/docs/README.md)

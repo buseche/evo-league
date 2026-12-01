@@ -1,20 +1,19 @@
 //! Auth integration tests. Gated: they run only when TEST_DATABASE_URL points at a disposable
 //! MySQL already loaded with setup/dbinit.sql; otherwise each test prints a note and passes.
 
+mod common;
+
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
+use common::{send, unique_name, Reply, SERIAL};
 use evo_next::auth::extractors::AdminUser;
-use evo_next::config::Config;
 use evo_next::routes::build_router;
-use evo_next::state::AppState;
-use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::json;
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-const SERIAL: &str = "ABCD-EFGH-IJKL-MNOP-QRST";
 const PASSWORD: &str = "correct-horse-1";
 // PHP: password_hash('secret123', PASSWORD_DEFAULT)
 const PHP_HASH: &str = "$2y$12$85jXJvrmvXxN659SIIXBqOpLjFaq5nt1bj7McqazQ3MCjjkkmy1QC";
@@ -25,87 +24,12 @@ struct Ctx {
 }
 
 async fn ctx(auto_approve: bool, secure: bool) -> Option<Ctx> {
-    let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
-        eprintln!("skipped: TEST_DATABASE_URL unset");
-        return None;
-    };
-    let pool = evo_next::db::connect(&url).await.unwrap();
-    evo_next::db::migrate(&pool).await.unwrap();
-    let (u, a, s) = (url.clone(), auto_approve.to_string(), secure.to_string());
-    let config = Config::from_lookup(move |k| match k {
-        "DATABASE_URL" => Some(u.clone()),
-        "STATIC_DIR" => Some("/nonexistent".into()),
-        "AUTO_APPROVE" => Some(a.clone()),
-        "COOKIE_SECURE" => Some(s.clone()),
-        _ => None,
-    })
-    .unwrap();
-    let state = AppState::new(pool.clone(), config);
+    let (pool, state) = common::build_state(auto_approve, secure).await?;
     let admin_probe = Router::new()
         .route("/admin-only", get(|_: AdminUser| async { "ok" }))
         .with_state(state.clone());
     let app = build_router(state).merge(admin_probe);
     Some(Ctx { pool, app })
-}
-
-fn unique_name() -> String {
-    let n = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    format!("t{}", n % 1_000_000_000_000_000)
-}
-
-struct Reply {
-    status: StatusCode,
-    headers: header::HeaderMap,
-    body: Value,
-}
-
-impl Reply {
-    fn set_cookie(&self) -> Option<String> {
-        self.headers
-            .get(header::SET_COOKIE)
-            .map(|v| v.to_str().unwrap().to_string())
-    }
-    /// `name=value` pair usable as a request Cookie header.
-    fn cookie_pair(&self) -> String {
-        self.set_cookie()
-            .unwrap()
-            .split(';')
-            .next()
-            .unwrap()
-            .to_string()
-    }
-}
-
-async fn send(
-    app: &Router,
-    method: &str,
-    uri: &str,
-    body: Option<Value>,
-    cookie: Option<&str>,
-) -> Reply {
-    let mut b = Request::builder().method(method).uri(uri);
-    if let Some(c) = cookie {
-        b = b.header(header::COOKIE, c);
-    }
-    let req = match body {
-        Some(v) => b
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(v.to_string())),
-        None => b.body(Body::empty()),
-    }
-    .unwrap();
-    let res = app.clone().oneshot(req).await.unwrap();
-    let (status, headers) = (res.status(), res.headers().clone());
-    let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    Reply {
-        status,
-        headers,
-        body,
-    }
 }
 
 async fn register(c: &Ctx, name: &str, password: &str) -> Reply {

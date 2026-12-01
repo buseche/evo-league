@@ -118,6 +118,14 @@ services:
       DATABASE_URL: mysql://evo_user:password@db:3306/evo
       # Plain-HTTP local dev: browsers drop Secure cookies, so the session would never stick.
       COOKIE_SECURE: "false"
+      # Sixserver admin API (compose network only; 8191 is not published). Must match
+      # AdminUser/AdminPassword in Sixserver/etc/conf/admin6.yaml.
+      SIXSERVER_ADMIN_URL: https://sixserver:8191
+      # The admin site uses a self-signed certificate; unverified TLS is acceptable only on
+      # this private compose network.
+      SIXSERVER_ADMIN_TLS_INSECURE: "true"
+      SIXSERVER_ADMIN_USER: admin
+      SIXSERVER_ADMIN_PASSWORD: yourpassword
     ports:
       - "8090:8090"
     depends_on:

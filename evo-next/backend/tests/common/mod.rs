@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
+pub mod lobbies;
 pub mod patches;
 pub mod seed;
 pub mod sixgame;
@@ -20,6 +21,15 @@ pub mod tourney;
 pub const SERIAL: &str = "ABCD-EFGH-IJKL-MNOP-QRST";
 
 pub async fn build_state(auto_approve: bool, secure: bool) -> Option<(MySqlPool, AppState)> {
+    build_state_with(auto_approve, secure, &[]).await
+}
+
+/// `extra` adds raw env pairs (e.g. the Sixserver admin vars) to the test config.
+pub async fn build_state_with(
+    auto_approve: bool,
+    secure: bool,
+    extra: &[(&str, String)],
+) -> Option<(MySqlPool, AppState)> {
     let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
         eprintln!("skipped: TEST_DATABASE_URL unset");
         return None;
@@ -27,12 +37,19 @@ pub async fn build_state(auto_approve: bool, secure: bool) -> Option<(MySqlPool,
     let pool = evo_next::db::connect(&url).await.unwrap();
     evo_next::db::migrate(&pool).await.unwrap();
     let (u, a, s) = (url.clone(), auto_approve.to_string(), secure.to_string());
+    let extra: Vec<(String, String)> = extra
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.clone()))
+        .collect();
     let config = Config::from_lookup(move |k| match k {
         "DATABASE_URL" => Some(u.clone()),
         "STATIC_DIR" => Some("/nonexistent".into()),
         "AUTO_APPROVE" => Some(a.clone()),
         "COOKIE_SECURE" => Some(s.clone()),
-        _ => None,
+        other => extra
+            .iter()
+            .find(|(n, _)| n == other)
+            .map(|(_, v)| v.clone()),
     })
     .unwrap();
     let state = AppState::new(pool.clone(), config);

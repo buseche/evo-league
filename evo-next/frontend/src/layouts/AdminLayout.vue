@@ -84,6 +84,11 @@ async function onLogout(): Promise<void> {
                 <i class="nav-icon fas fa-file-import" /><p>Parches</p>
               </RouterLink>
             </li>
+            <li v-if="auth.user?.isAdmin" class="nav-item">
+              <RouterLink to="/admin/lobbies" class="nav-link" active-class="active" @click="closeOverlay">
+                <i class="nav-icon fas fa-door-open" /><p>Lobbies</p>
+              </RouterLink>
+            </li>
           </ul>
         </nav>
       </div>

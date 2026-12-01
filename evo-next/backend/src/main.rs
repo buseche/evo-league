@@ -24,6 +24,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let pool = db::connect(&config.database_url).await?;
     db::migrate(&pool).await?;
 
+    if config
+        .sixserver_admin
+        .as_ref()
+        .is_some_and(|a| a.tls_insecure)
+    {
+        tracing::warn!(
+            "SIXSERVER_ADMIN_TLS_INSECURE is on: the game server certificate is not verified"
+        );
+    }
     let addr = config.bind_addr;
     evo_next::auth::spawn_session_cleanup(pool.clone());
     evo_next::tournaments::linker::spawn_linker(pool.clone(), config.linker_interval_secs);

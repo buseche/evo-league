@@ -117,6 +117,7 @@ class AdminRootResource(BaseXmlResource):
                 <banned href="/banned"/>\
                 <server-ip href="/server-ip"/>\
                 <processInfo href="/ps"/>\
+                <restart href="/restart"/>\
                 </adminService>' % (
                         XML_HEADER, 
                         self.config.VERSION,
@@ -419,6 +420,33 @@ class UserLockResource(BaseXmlResource):
         d.addCallback(_lockUser)
         d.addErrback(self.renderError, request)
         return server.NOT_DONE_YET
+
+
+class RestartResource(BaseXmlResource):
+    """
+    Stops the reactor so the process manager (Docker restart policy)
+    starts a fresh process that re-reads the lobbies from the database.
+    """
+
+    RESTART_DELAY = 1
+
+    def render_GET(self, request):
+        request.setHeader('Content-Type','text/html')
+        return '''<html><head><title>FiveServer Admin Service</title>
+</head><body>
+<h3>Restart the server (disconnects all users):</h3>
+<form name='restartForm' action='/restart' method='POST'>
+<input name='restart' value='restart' type='submit'/>
+</form>
+</body></html>'''
+
+    def render_POST(self, request):
+        log.msg('WARNING: Restart requested via admin API '
+                '(online users: %d)' % len(self.config.onlineUsers))
+        reactor.callLater(self.RESTART_DELAY, reactor.stop)
+        request.setResponseCode(202)
+        request.setHeader('Content-Type','text/xml')
+        return '%s<restarting href="/home"/>' % XML_HEADER
 
 
 class UserKillResource(BaseXmlResource):

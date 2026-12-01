@@ -60,3 +60,17 @@ export function detailFixture(over: Partial<TournamentDetail> = {}): TournamentD
 }
 
 export const serverStatusFixture = { onlineUsers: 12, maintenance: false, season: 3 }
+
+import type { LobbiesState, Lobby, RunningLobby } from '@/api/types'
+
+export const lobby = (id: number, position: number, over: Partial<Lobby> = {}): Lobby => ({
+  id, position, name: `Lobby ${id}`, type: 'open', showMatches: true, checkRosterHash: false, ...over,
+})
+export const running = (position: number, over: Partial<RunningLobby> = {}): RunningLobby => ({
+  position, name: `Lobby ${position}`, type: 'open', showMatches: true, checkRosterHash: false, source: 'db', ...over,
+})
+export const stateFixture = (over: Partial<LobbiesState> = {}): LobbiesState => ({
+  lobbies: [lobby(1, 1), lobby(2, 2), lobby(3, 3)],
+  running: [running(1), running(2), running(3)],
+  pending: false, runningStartedAt: '2026-03-05T14:30:00Z', restartConfigured: true, ...over,
+})

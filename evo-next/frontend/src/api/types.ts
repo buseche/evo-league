@@ -207,3 +207,41 @@ export interface ServerStatus {
   maintenance: boolean
   season: number
 }
+
+export interface Lobby {
+  id: number
+  position: number
+  name: string
+  type: string
+  showMatches: boolean
+  checkRosterHash: boolean
+}
+
+export interface LobbyInput {
+  name: string
+  type: string
+  showMatches: boolean
+  checkRosterHash: boolean
+}
+
+export interface RunningLobby {
+  position: number
+  name: string
+  type: string
+  showMatches: boolean
+  checkRosterHash: boolean
+  source: 'db' | 'yaml'
+}
+
+export interface LobbiesState {
+  lobbies: Lobby[]
+  running: RunningLobby[]
+  pending: boolean
+  runningStartedAt: string | null
+  restartConfigured: boolean
+}
+
+export interface RestartResult {
+  accepted: boolean
+  onlineUsers: number
+}

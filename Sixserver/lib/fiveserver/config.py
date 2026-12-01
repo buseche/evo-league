@@ -16,6 +16,7 @@ from model import lobby, user
 import storagecontroller
 import errors
 import rating
+import lobbies_db
 import log
 import yaml
 import os
@@ -184,7 +185,14 @@ class FiveServerConfig:
         self.serverConfig.MaxUsers = self.serverConfig.get('MaxUsers', 1000)
 
         self.lobbies = []
-        for i, item in enumerate(serverConfig.Lobbies):
+        lobbyItems = lobbies_db.loadLobbyItems(dbConfig)
+        lobbySource = 'db'
+        if lobbyItems is None:
+            lobbyItems = serverConfig.Lobbies
+            lobbySource = 'yaml'
+        lobbies_db.note('Lobbies: using %d lobbies from %s' % (
+            len(lobbyItems), lobbySource))
+        for i, item in enumerate(lobbyItems):
             try: name = item['name']
             except TypeError: name = str(item)
             except KeyError:
@@ -212,7 +220,7 @@ class FiveServerConfig:
                 aLobby.typeCode = 0x5f
             elif isinstance(lobbyType, list):
                 # restricted lobby
-                divMap = {'A':0,'3B':1,'3A':2,'2':3,'1':4} 
+                divMap = lobbies_db.DIVISION_BITS
                 typeCode = 0
                 for divName in lobbyType:
                     try: typeCode += 2**divMap[divName]
@@ -225,6 +233,9 @@ class FiveServerConfig:
                 aLobby.typeCode = 0x5f # default: open
             self.lobbies.append(aLobby)
             log.msg('Lobby=%s checkRosterHash=%s' % (name, checkRosterHash))
+        lobbies_db.storeActiveSnapshot(
+            dbConfig, self.lobbies, lobbySource, datetime.utcnow())
+        reactor.callLater(0, lobbies_db.flushLog)
 
         # auto-IP detector site
         try: 

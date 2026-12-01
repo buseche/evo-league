@@ -7,7 +7,7 @@ use axum::Router;
 use serde_json::{json, Value};
 use sqlx::MySqlPool;
 
-use super::{build_state, register_player, send, unique_name, Reply};
+use super::{build_state_with, register_player, send, unique_name, Reply};
 use evo_next::routes::build_router;
 
 pub struct Ctx {
@@ -19,7 +19,11 @@ pub struct Ctx {
 }
 
 pub async fn ctx() -> Option<Ctx> {
-    let (pool, state) = build_state(true, false).await?;
+    ctx_with(&[]).await
+}
+
+pub async fn ctx_with(extra: &[(&str, String)]) -> Option<Ctx> {
+    let (pool, state) = build_state_with(true, false, extra).await?;
     let app = build_router(state);
     let (admin_id, admin) = register_player(&app, &pool, &unique_name()).await;
     sqlx::query("INSERT INTO weblm_admin (player_id, admin_full) VALUES (?, 'yes')")

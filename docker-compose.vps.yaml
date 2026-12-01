@@ -134,6 +134,12 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: ${EVO_NEXT_DATABASE_URL:?set EVO_NEXT_DATABASE_URL}
+      # Optional: without all three, server restart from the admin panel is disabled.
+      SIXSERVER_ADMIN_URL: ${SIXSERVER_ADMIN_URL:-}
+      SIXSERVER_ADMIN_USER: ${SIXSERVER_ADMIN_USER:-}
+      SIXSERVER_ADMIN_PASSWORD: ${SIXSERVER_ADMIN_PASSWORD:-}
+      # Set to "true" only for Sixserver's self-signed admin certificate on this network.
+      SIXSERVER_ADMIN_TLS_INSECURE: ${SIXSERVER_ADMIN_TLS_INSECURE:-false}
     ports:
       - "127.0.0.1:8083:8090"
     depends_on:

@@ -114,6 +114,7 @@ adminRoot.putChild(
     'ban-remove', admin.BanRemoveResource(adminConfig, config))
 adminRoot.putChild('server-ip', admin.ServerIpResource(adminConfig, config))
 adminRoot.putChild('ps', admin.ProcessInfoResource(adminConfig, config))
+adminRoot.putChild('restart', admin.RestartResource(adminConfig, config))
 adminServer = Site(adminRoot)
 reactor.listenSSL(adminConfig.AdminPort, adminServer, ServerContextFactory(),
     interface=config.interface)

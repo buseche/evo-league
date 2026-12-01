@@ -22,6 +22,9 @@ base64 = "0.22"
 hex = "0.4.3"
 getrandom = "0.4.3"
 byteorder = "1"
+# Client for Sixserver's admin API (http or https with a self-signed cert). ring-based rustls
+# and no default features keep the tree small (no aws-lc, no native OpenSSL).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

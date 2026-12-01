@@ -26,6 +26,9 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'member.warn': 'Advertencia a miembro',
   'member.ban_expired': 'Baneo vencido (automático)',
   'server.restart': 'Reinicio del servidor',
+  'setup.complete': 'Configuración inicial completada',
+  'setup.default_admin_disabled': 'Cuenta Admin por defecto desactivada (asistente)',
+  'security.default_admin_disabled': 'Cuenta Admin por defecto desactivada (panel de seguridad)',
 }
 
 export const auditActionLabel = (action: string): string => AUDIT_ACTION_LABEL[action] ?? action

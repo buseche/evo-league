@@ -15,6 +15,19 @@ Los mensajes de error de la API son JSON tipo RFC 7807 (`detail`, `status`, `tit
 | 200 pero la sesion no se mantiene | (ninguno) | Cookie `Secure` sobre HTTP: con `COOKIE_SECURE=true` (por defecto) el navegador descarta la cookie si entras por `http://`. Accede por HTTPS (proxy de CloudPanel) o, solo para pruebas locales, `COOKIE_SECURE=false`. |
 | 415 | `Content-Type must be application/json` | Un cliente HTTP externo no envia la cabecera JSON. |
 
+**SEGURIDAD:** `setup/dbinit.sql` trae la cuenta `Admin` con la contrasena publica `changeme`. Antes
+del asistente de configuracion, en una instalacion nueva cualquiera podia entrar como
+administrador con `Admin` / `changeme` (verificado). Si tu despliegue se creo asi, inicia sesion
+como administrador y pulsa **Desactivar cuenta Admin** en el banner de seguridad
+([admin-guide.md](admin-guide.md#panel-de-seguridad)), o desactivala por SQL **solo si existe otro
+administrador**:
+
+```bash
+docker compose -f docker-compose.vps.yaml exec db sh -c \
+  'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" \
+  -e "UPDATE weblm_players SET approved=\"no\" WHERE player_id=1 AND name=\"Admin\""'
+```
+
 Un usuario recien registrado tambien puede recibir 409 `name is already registered` (el nombre
 es unico sin distinguir mayusculas) o `this serial is already registered for that name`.
 
@@ -23,9 +36,10 @@ es unico sin distinguir mayusculas) o `this serial is already registered for tha
 `missing permission <clave>` (por ejemplo `missing permission tournaments.manage`; en los
 listados de miembros, `missing permission players.approve or players.ban`): la cuenta no tiene
 el permiso que pide el endpoint. Asignale un rol que lo incluya desde Roles (`/admin/roles`, lo
-hace un administrador; matriz en [admin-guide.md](admin-guide.md#roles-y-permisos)) o, para el
-primer administrador, inserta la fila en `weblm_admin` con `admin_full = 'yes'`
-([deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador)). Los permisos se resuelven
+hace un administrador; matriz en [admin-guide.md](admin-guide.md#roles-y-permisos)) o, si no queda
+ningun administrador, usa la recuperacion por SQL (`weblm_admin` con `admin_full = 'yes'`,
+[deploy-vps.md](deploy-vps.md#105-recuperacion-por-sql-acceso-perdido)). El primer
+administrador de una instalacion nueva lo crea el asistente de configuracion. Los permisos se resuelven
 en cada peticion; si la SPA sigue sin mostrar la entrada del menu, cierra sesion y vuelve a
 entrar.
 
@@ -33,6 +47,102 @@ Otros 403/409 de la gestion de miembros y roles: `insufficient privileges for th
 miembro tiene permisos que tu no tienes, por ejemplo un moderador sobre un administrador),
 `cannot act on yourself`, `cannot change your own roles` y `cannot remove the last
 administrator`.
+
+## No encuentro el setup token en los logs
+
+```bash
+docker compose -f docker-compose.vps.yaml logs evo-next | grep -i "setup token"
+```
+
+Si no devuelve nada:
+
+- **El asistente no es necesario.** El token solo se genera al arrancar cuando no existe un
+  administrador real ni la fila marcadora en `evo_setup` (ver
+  [El asistente no aparece](#el-asistente-no-aparece)).
+- **Los logs rotaron o se recrearon** (`logs` solo muestra lo que Docker conserva; o usaste
+  `--tail` con un numero pequeno). Reinicia el contenedor para generar un token **nuevo** (el
+  anterior deja de valer):
+
+  ```bash
+  docker compose -f docker-compose.vps.yaml restart evo-next
+  docker compose -f docker-compose.vps.yaml logs evo-next | grep -i "setup token"
+  ```
+
+- **El asistente paso a ser necesario con el servicio ya en marcha** (por ejemplo, se borro al
+  ultimo administrador). El token solo se crea al arrancar: reinicia `evo-next` igualmente.
+- El filtro `RUST_LOG` oculta el aviso si se baja por debajo de `warn`. (No verificado con
+  valores concretos.)
+
+## Setup token invalido o demasiados intentos (429)
+
+| Respuesta | `detail` | Causa y solucion |
+|---|---|---|
+| 401 | `invalid setup token` | El token no coincide. Copialo del log mas reciente: **cambia en cada reinicio** de `evo-next`, asi que uno viejo ya no sirve. Se aceptan mayusculas o minusculas y espacios alrededor; el formato es `XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`. |
+| 429 | `too many failed attempts, try again later` | 10 intentos fallidos desde la misma IP en 15 minutos (el limitador es el mismo del login, en memoria, y los aciertos no cuentan). Espera 15 minutos o reinicia `evo-next`, lo que ademas genera un token nuevo. Detras del proxy la IP sale de `X-Forwarded-For`. |
+| 404 | `resource not found` | El asistente ya termino (o no hacia falta): `verify`, `checks` y `complete` responden 404; solo `GET /api/setup/status` sigue respondiendo. |
+
+## Una comprobacion del asistente falla
+
+Solo las tres criticas (`database`, `schema`, `migrations`) pueden dar `fail` y bloquean el
+paso; el resto da `warn` y se puede continuar. Tras corregir, pulsa "Volver a comprobar".
+
+| Clave | Resultado | Que hacer |
+|---|---|---|
+| `database` | `fail` "No se pudo consultar la base de datos" | `evo-next` no puede leer MySQL: revisa `logs db`, `DATABASE_URL` y [Access denied](#access-denied-tras-cambiar-las-contrasenas-en-env). |
+| `database` | `warn` por version distinta de 5.7 | MySQL 8: ver [MySQL 8 y la palabra reservada `rank`](#mysql-8-y-la-palabra-reservada-rank). |
+| `schema` | `fail` "Faltan tablas: ..." | No se cargo el esquema legacy (`setup/dbinit.sql` solo corre en volumenes vacios); ver la seccion 7 de [deploy-vps.md](deploy-vps.md#7-base-de-datos-esquema-inicial). |
+| `migrations` | `fail` "Migraciones sin aplicar" | Falta la tabla `evo_setup`: [Las migraciones fallan al arrancar](#las-migraciones-fallan-al-arrancar). |
+| `sixserver_stats` | `warn` "six_stats esta vacia" | Normal en una instalacion nueva sin partidas. |
+| `sixserver_running` | `warn` "todavia no ha reportado sus lobbies" | Sixserver aun no arranco o no escribe en `evo_lobbies_active`: `docker compose -f docker-compose.vps.yaml logs sixserver --tail 50`. |
+| `sixserver_admin` | `warn` "reinicio desde el panel no configurado" | Faltan `SIXSERVER_ADMIN_URL`, `_USER` o `_PASSWORD`: [501 "restart is not configured"](#501-restart-is-not-configured). |
+| `sixserver_admin` | `warn` "Sixserver rechazo las credenciales" | HTTP 401/403 de la API de Sixserver: las credenciales de `.env` no coinciden con las que Sixserver recibe (`EVO_ADMIN_*`). |
+| `sixserver_admin` | `warn` "Sixserver no responde" | Red, TLS o contenedor caido: [game server admin API unreachable](#game-server-admin-api-unreachable-502) y [Errores TLS](#errores-tls-y-sixserver_admin_tls_insecure). |
+| `sixserver_admin_password` | `warn` | La clave es de ejemplo o tiene menos de 12 caracteres: genera otra con `openssl rand -hex 24`, actualiza `.env` y recrea. |
+| `default_admin` | `warn` | Informativo: el asistente desactivara la cuenta `Admin` al terminar. |
+| `cookies` | `warn` "COOKIE_SECURE esta activo pero se accede por http" | El navegador descartara la cookie de sesion. Entra por HTTPS (proxy de CloudPanel). Solo para pruebas locales pon `COOKIE_SECURE=false`. |
+| `cookies` | `warn` "Se accede por https pero COOKIE_SECURE esta desactivado" | Pon `COOKIE_SECURE=true` (o quita la variable) y recrea `evo-next`. |
+
+La comprobacion `cookies` mira la cabecera `X-Forwarded-Proto` que envia el proxy: si el proxy
+no la envia, una web servida por HTTPS se interpreta como `http`. (No verificado con la
+configuracion real de CloudPanel.)
+
+## El asistente no aparece
+
+El asistente se muestra solo si no existe la fila marcadora en `evo_setup` **y** no hay un
+administrador real (aprobado, con rol `admin` en `evo_user_roles` o `admin_full = 'yes'` en
+`weblm_admin`, y que no sea la cuenta de fabrica `Admin` mientras siga con `changeme`). En un
+despliegue ya en uso, la fila marcadora se escribe de forma perezosa al encontrar otro
+administrador. Comprobaciones:
+
+```bash
+docker compose -f docker-compose.vps.yaml exec db sh -c \
+  'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "
+  SELECT * FROM evo_setup;
+  SELECT player_id, admin_full FROM weblm_admin;
+  SELECT player_id, role FROM evo_user_roles;
+  SELECT player_id, name, approved FROM weblm_players WHERE player_id IN (SELECT player_id FROM weblm_admin)"'
+```
+
+- `evo_setup` con una fila (`completed_by` `NULL` si se marco al detectar un administrador
+  existente): el asistente termino o no hacia falta y **no vuelve a aparecer** por diseno.
+- Si la web te manda a `/login` y no a `/setup`, es el caso normal de una instalacion ya
+  configurada. Si la consulta de `GET /api/setup/status` falla, la SPA asume que no hace falta y
+  muestra el login (nunca te bloquea).
+- Si perdiste el acceso, no hay forma de reabrir el asistente: usa la
+  [recuperacion por SQL](deploy-vps.md#105-recuperacion-por-sql-acceso-perdido).
+
+## 409 al crear el superadministrador
+
+| `detail` | Causa y solucion |
+|---|---|
+| `name is already registered` | El nombre ya existe en `weblm_players`. La cuenta de fabrica `Admin` ocupa `Admin` sin distinguir mayusculas (`admin`, `ADMIN`...): elige otro nombre. |
+| `this serial is already registered for that name` | El `hash6` calculado (serial + nombre + contrasena) ya existe. Cambia los datos o deja el serial en blanco. |
+| `checks failed` | Una comprobacion critica (`database`, `schema`, `migrations`) fallo al finalizar: vuelve al paso 2. |
+| `another setup operation is in progress` | Otra finalizacion tiene el bloqueo `evo_setup` (espera hasta 10 s): reintenta en unos segundos. |
+
+Los errores de formato dan 422: `name must be 1-20 characters: letters, digits, '_', '.' or '-'`,
+`password must be 1-72 bytes and contain no NUL` (los caracteres no ASCII cuentan por bytes) o un
+mensaje del serial.
 
 ## Un baneo no vence
 

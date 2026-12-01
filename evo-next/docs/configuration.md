@@ -31,6 +31,24 @@ Reglas de las variables `SIXSERVER_ADMIN_*`:
 - El cliente no sigue redirecciones, no usa proxies y tiene timeouts de 3 s (conexion) y 5 s
   (total).
 
+### Primer administrador y asistente de configuracion
+
+**No hay variables de entorno para el primer administrador**: ni usuario, ni contrasena, ni
+token. El superadministrador se crea desde el asistente `/setup` (ver
+[deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador-asistente-de-configuracion)) y
+el token de un solo uso se genera en memoria y se escribe solo en el log al arrancar.
+
+Las comprobaciones del asistente que leen configuracion (el resto consulta la base de datos):
+
+| Comprobacion | Variables que lee |
+|---|---|
+| `cookies` | `COOKIE_SECURE` (se compara con la cabecera `X-Forwarded-Proto` de la peticion) |
+| `sixserver_admin` | `SIXSERVER_ADMIN_URL`, `SIXSERVER_ADMIN_USER`, `SIXSERVER_ADMIN_PASSWORD`, `SIXSERVER_ADMIN_TLS_INSECURE` (sondea la API de administracion) |
+| `sixserver_admin_password` | `SIXSERVER_ADMIN_PASSWORD` (aviso si es `yourpassword`, `CHANGE_ME`, `changeme`, `password` o tiene menos de 12 caracteres) |
+
+El banner de seguridad del panel reutiliza la misma regla de contrasena debil de
+`SIXSERVER_ADMIN_PASSWORD` (ver [admin-guide.md](admin-guide.md#panel-de-seguridad)).
+
 ### Compose local vs. VPS
 
 | Aspecto | `docker-compose.yaml` (local) | `docker-compose.vps.yaml` (VPS) |

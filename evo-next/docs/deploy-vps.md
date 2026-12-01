@@ -7,6 +7,10 @@ web**: los puertos de Sixserver y STUN son TCP/UDP crudo y **no** pasan por el p
 Convenciones: `<IP_DEL_VPS>` es la IP publica del servidor, `<DOMINIO>` el dominio de la web
 (por ejemplo `pes6.ejemplo.com`), y los valores entre `<...>` los generas tu.
 
+> **SEGURIDAD:** la base inicial trae la cuenta `Admin` con la contrasena `changeme`. Lee el
+> aviso de la [seccion 7](#7-base-de-datos-esquema-inicial) y completa el asistente de la
+> [seccion 10](#10-primera-cuenta-de-administrador-asistente-de-configuracion) cuanto antes.
+
 Los pasos marcados **No verificado** dependen del VPS real o de la interfaz de CloudPanel y no
 pudieron probarse al redactar esta guia. Todo lo demas se contrasto contra el repositorio; los
 comandos de compilacion y arranque de `evo-next` y `evo-stun` se probaron con Docker local.
@@ -186,12 +190,29 @@ docker compose -f docker-compose.vps.yaml exec -T db sh -c \
   'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < setup/dbinit.sql
 ```
 
-Las migraciones de `evo-next` (`evo-next/backend/migrations/0001` a `0006`, tablas `evo_*`) se
+Las migraciones de `evo-next` (`evo-next/backend/migrations/0001` a `0007`, tablas `evo_*`) se
 aplican **solas** al arrancar `evo-next`; no hay que ejecutarlas a mano. Solo avanzan (no hay
 migraciones de vuelta atras).
 
-`dbinit.sql` inserta una cuenta legacy `Admin` (player 1, tambien en `weblm_admin`) cuya
-contrasena se desconoce: no la uses; crea tu propia cuenta (seccion 10).
+> **SEGURIDAD: cuenta `Admin` con contrasena por defecto.** `setup/dbinit.sql` inserta la cuenta
+> legacy `Admin` (player 1, aprobada, con `admin_full = 'yes'` en `weblm_admin`) con la
+> contrasena publica `changeme`. Antes del asistente de configuracion, en una instalacion nueva
+> **cualquiera podia iniciar sesion como administrador** con `Admin` / `changeme` (verificado).
+> Con el asistente (seccion 10) esa cuenta se desactiva al crear tu superadministrador. Si ya
+> tienes un despliegue creado desde ese volcado, ver
+> [Despliegues existentes](#104-despliegues-existentes-actualizacion) y el aviso de seguridad
+> de la guia del administrador: inicia sesion y usa el boton del banner, o desactiva la cuenta
+> por SQL **despues de comprobar que existe otro administrador**:
+>
+> ```bash
+> docker compose -f docker-compose.vps.yaml exec db sh -c \
+>   'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" \
+>   -e "UPDATE weblm_players SET approved=\"no\" WHERE player_id=1 AND name=\"Admin\""'
+> ```
+>
+> Las sesiones abiertas de una cuenta no aprobada dejan de ser validas, asi que el `UPDATE` basta.
+> Desactivar esta cuenta sin otro administrador te deja sin acceso: en ese caso usa primero el
+> asistente o la recuperacion de la seccion 10.5.
 
 **MySQL 5.7 es obligatorio.** Con MySQL 8, Sixserver falla porque `rank` es palabra
 reservada (se usa como nombre de columna sin entrecomillar en
@@ -229,6 +250,9 @@ curl -s http://127.0.0.1:8083/api/health   # o el puerto de EVO_NEXT_BIND
 
 La ultima orden devuelve `{"ok":true,"data":{"db":true,"status":"ok"}}` (comprobado con la imagen real).
 
+En una instalacion nueva, `logs evo-next` incluye ademas el aviso con el `SETUP TOKEN` del
+asistente de configuracion: lo necesitas en la seccion 10.
+
 ## 9. Proxy inverso en CloudPanel
 
 **No verificado** (depende de la version de CloudPanel; los nombres de menus pueden variar).
@@ -247,13 +271,120 @@ clientes. Sin proxy de confianza esa cabecera es falsificable.
 El puerto `8083` solo escucha en `127.0.0.1`, por lo que la web **no** es accesible desde fuera
 sin pasar por el proxy.
 
-## 10. Primera cuenta de administrador
+## 10. Primera cuenta de administrador (asistente de configuracion)
 
-1. Abre `https://<DOMINIO>/register` y crea tu cuenta. Necesitas el **serial de PES6** (20
-   caracteres alfanumericos) porque el registro calcula el `hash6` de Sixserver. Usuario:
-   1-20 caracteres (letras, digitos, `_`, `.`, `-`). La contrasena es la misma que escribiras
-   en PES6 como `Usuario-Contrasena`. Con `AUTO_APPROVE` por defecto (`true`) la cuenta queda
-   aprobada y con sesion iniciada.
+La primera vez que arranca `evo-next` sobre una base **sin ningun administrador real**, la web
+muestra un asistente en `/setup` que crea el superadministrador. No hay variables de `.env`
+para esto: ni usuario ni contrasena del administrador se configuran en archivos, y no hay que
+tocar SQL.
+
+Un "administrador real" es una cuenta aprobada con el rol `admin` en `evo_user_roles` o con
+`admin_full = 'yes'` en `weblm_admin`, **distinta** de la cuenta de fabrica `Admin` mientras esta
+siga activa con la contrasena `changeme`. Una base nueva cargada desde `setup/dbinit.sql` solo
+tiene esa cuenta de fabrica, de modo que el asistente aparece.
+
+### 10.1 Obtener el token de un solo uso
+
+Al arrancar, si el asistente hace falta, `evo-next` genera un token aleatorio y lo escribe **solo
+en su log**, dentro de un aviso de varias lineas:
+
+```bash
+docker compose -f docker-compose.vps.yaml logs evo-next | grep -i "setup token"
+```
+
+La linea tiene este formato (6 grupos de 5 caracteres, sin `0`, `O`, `1` ni `I`):
+
+```
+SETUP TOKEN: XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX
+```
+
+- El token vive solo en la memoria del proceso: **cambia en cada reinicio** de `evo-next` y no se
+  guarda en la base de datos, en disco ni lo devuelve ninguna API.
+- Solo se genera (y solo se muestra) mientras el asistente es necesario. Si no aparece, ver
+  [troubleshooting.md](troubleshooting.md#no-encuentro-el-setup-token-en-los-logs).
+- Quien lee el log del servidor demuestra control del VPS: por eso el token no se envia por
+  ningun otro canal. Se acepta en mayusculas o minusculas y con espacios alrededor.
+
+### 10.2 Recorrer el asistente
+
+Abre `https://<DOMINIO>/`: mientras el asistente es necesario, **cualquier ruta redirige a
+`/setup`**. Son cuatro pasos:
+
+1. **Verificacion.** Pega el token. Con un token incorrecto la API responde 401 `invalid setup
+   token`; tras 10 fallos desde la misma IP en 15 minutos responde 429 (ver
+   [troubleshooting.md](troubleshooting.md#setup-token-invalido-o-demasiados-intentos-429)).
+2. **Comprobaciones.** El asistente ejecuta 9 comprobaciones y las muestra como correcta
+   (`ok`), aviso (`warn`) o fallo (`fail`). **Solo un `fail` bloquea** el boton Continuar; los
+   avisos no. Tras corregir algo, pulsa "Volver a comprobar".
+
+   | Clave | Que comprueba | `ok` | `warn` / `fail` y que hacer |
+   |---|---|---|---|
+   | `database` | Version de MySQL (`SELECT VERSION()`) | `5.7.x` | `warn` si no es 5.7 (con MySQL 8 la palabra reservada `rank` rompe Sixserver): vuelve a `mysql:5.7`, ver [troubleshooting.md](troubleshooting.md#mysql-8-y-la-palabra-reservada-rank). `fail` si no se puede consultar la base: revisa `DATABASE_URL` y el estado de `db`. |
+   | `schema` | Existen las tablas heredadas `weblm_players`, `weblm_admin`, `weblm_playerstatus`, `six_profiles`, `six_matches`, `six_matches_played`, `six_stats` | todas presentes | `fail` ("Faltan tablas: ..."): el esquema legacy no se cargo; ver seccion 7 para cargar `setup/dbinit.sql`. |
+   | `migrations` | Existe la tabla `evo_setup` (migracion `0007`) | "N tablas evo_ presentes" | `fail` ("Migraciones sin aplicar"): las migraciones de `evo-next` no corrieron; mira `logs evo-next` y [troubleshooting.md](troubleshooting.md#las-migraciones-fallan-al-arrancar). |
+   | `sixserver_stats` | `six_stats` tiene filas | Sixserver ya escribio estadisticas | `warn` si esta vacia: normal en una instalacion nueva que nadie ha usado; no bloquea. |
+   | `sixserver_running` | `evo_lobbies_active` tiene filas | Sixserver reporto sus lobbies | `warn` si todavia no los reporto: revisa `logs sixserver`; no bloquea. |
+   | `sixserver_admin` | Sondea la API de administracion de Sixserver con `SIXSERVER_ADMIN_*` | "Sixserver responde" | `warn`: "reinicio desde el panel no configurado" (faltan variables `SIXSERVER_ADMIN_*`), "Sixserver rechazo las credenciales" (HTTP 401/403: las credenciales de `.env` no coinciden con las de Sixserver) o "Sixserver no responde" (red, TLS o contenedor caido; ver [troubleshooting.md](troubleshooting.md#game-server-admin-api-unreachable-502)). |
+   | `sixserver_admin_password` | La contrasena `SIXSERVER_ADMIN_PASSWORD` no es de ejemplo | "Clave configurada" (o "No aplica" si el reinicio no esta configurado) | `warn` si es de ejemplo (`yourpassword`, `CHANGE_ME`, `changeme`, `password`) o tiene menos de 12 caracteres: genera una con `openssl rand -hex 24`, actualiza `.env` y recrea los servicios. |
+   | `default_admin` | La cuenta de fabrica `Admin` sigue activa con `changeme` | "La cuenta por defecto no esta activa" | `warn`: "se desactivara al terminar"; es informativo, el propio asistente la desactiva. |
+   | `cookies` | `COOKIE_SECURE` es coherente con como accedes (cabecera `X-Forwarded-Proto`) | coherente | `warn` si `COOKIE_SECURE=true` y entras por `http` (el navegador no conservara la sesion) o si entras por `https` con `COOKIE_SECURE=false` (la cookie no es `Secure`). Accede por HTTPS con `COOKIE_SECURE=true` (lo normal tras CloudPanel). |
+
+   Al completar el asistente, el servidor vuelve a ejecutar solo las tres comprobaciones criticas
+   (`database`, `schema`, `migrations`): si alguna falla, responde 409 `checks failed`.
+3. **Superadministrador.** Rellena:
+   - **Nombre de usuario:** 1-20 caracteres: letras, digitos, `_`, `.`, `-`. El nombre `Admin`
+     (en cualquier combinacion de mayusculas) esta ocupado por la cuenta de fabrica y da 409
+     `name is already registered`; elige otro.
+   - **Contrasena:** de 1 a 72 **bytes** (los caracteres no ASCII ocupan mas de un byte) y sin
+     NUL. Se pide dos veces. Es la misma clave que usaras en PES6 si juegas con esta cuenta.
+   - **Serial de PES6 (opcional):** rellenalo **solo si este administrador tambien jugara** en el
+     servidor: con el serial se calcula el `hash6` que Sixserver usa para el login del juego.
+     Sin serial, `serial6` y `hash6` quedan vacios, igual que en la cuenta de fabrica (la
+     cuenta administra la web, pero no puede iniciar sesion en el juego).
+4. **Listo.** Pulsa "Entrar al panel": la sesion ya esta iniciada.
+
+### 10.3 Que ocurre al terminar
+
+En una sola operacion protegida por un bloqueo de MySQL (`GET_LOCK('evo_setup')`), de modo que
+dos finalizaciones simultaneas producen un solo administrador:
+
+- Se crea la cuenta en `weblm_players` (aprobada, correo `n/a`).
+- Se le concede el rol `admin` **explicito** en `evo_user_roles` (`granted_by` queda `NULL`).
+- Se escribe `setup.complete` en el registro de auditoria (`evo_audit_log`).
+- Se inserta la fila marcadora en `evo_setup` (`id = 1`, con `completed_by`): desde entonces el
+  asistente no vuelve a aparecer.
+- Se inicia la sesion del nuevo administrador (cookie `evo_session`).
+- La cuenta de fabrica `Admin` se **desactiva solo si su contrasena sigue siendo `changeme`**
+  (`approved = 'no'`, `rejected = 1`, motivo "Cuenta por defecto desactivada", y se cierran sus
+  sesiones) y se registra `setup.default_admin_disabled`. Si el administrador de fabrica ya
+  tenia otra contrasena, no se toca. La desactivacion es de mejor esfuerzo: si fallara, el
+  administrador sigue creado y el banner de seguridad (ver [admin-guide.md](admin-guide.md#panel-de-seguridad))
+  ofrece desactivarla.
+- El token se borra de la memoria. Los endpoints `/api/setup/verify`, `/checks` y `/complete`
+  pasan a responder 404; solo `/api/setup/status` sigue respondiendo (`{"required":false}`).
+
+### 10.4 Despliegues existentes (actualizacion)
+
+El asistente **no** aparece en un despliegue que ya tiene otro administrador real: la fila de
+`evo_setup` se escribe de forma perezosa la primera vez que el servidor consulta el estado y
+encuentra un administrador (`NULL` en `completed_by`). Si la cuenta de fabrica `Admin` sigue
+activa con `changeme`, ese administrador ve el banner de seguridad en el panel con un boton para
+desactivarla (ver [admin-guide.md](admin-guide.md#panel-de-seguridad)).
+
+Si el despliegue existente **solo** tiene la cuenta de fabrica como administradora, el asistente
+si aparece: es el mismo caso que una instalacion nueva.
+
+### 10.5 Recuperacion por SQL (acceso perdido)
+
+Usa este procedimiento **solo para recuperar el acceso**: perdiste la contrasena del unico
+administrador, o el asistente ya no esta disponible (no hay un segundo administrador y no puedes
+reabrirlo; el asistente **no** se puede volver a ejecutar, ver
+[operations.md](operations.md#reabrir-el-asistente-y-recuperar-el-acceso)). Para una instalacion
+nueva usa el asistente.
+
+1. Registra una cuenta nueva en `https://<DOMINIO>/register` (necesita el **serial de PES6**, 20
+   caracteres alfanumericos, porque el registro calcula el `hash6`). Con `AUTO_APPROVE` por
+   defecto (`true`) queda aprobada y con sesion iniciada.
 2. Averigua tu `player_id`:
 
    ```bash
@@ -278,9 +409,8 @@ sin pasar por el proxy.
 web. Los demas roles (`moderator`, `organizer` y administradores adicionales) los asigna un
 administrador desde la pantalla **Roles** (`/admin/roles`, menu lateral); ver
 [admin-guide.md](admin-guide.md#roles-y-permisos). Un administrador **no puede cambiar sus
-propios roles** ni quitar al ultimo administrador, de modo que el primero siempre se crea por
-SQL como arriba. `mod_full = 'yes'` equivale al rol moderador y `admin_ban = 'yes'` concede solo
-el permiso `players.ban`.
+propios roles** ni quitar al ultimo administrador. `mod_full = 'yes'` equivale al rol moderador y
+`admin_ban = 'yes'` concede solo el permiso `players.ban`.
 
 ## 11. Archivo hosts de los jugadores
 
@@ -301,7 +431,10 @@ hagan falta otros nombres de host.
 ## 12. Lista de comprobacion del primer arranque
 
 - [ ] `curl -s http://127.0.0.1:8083/api/health` responde `ok` y la web carga por HTTPS.
-- [ ] Puedes iniciar sesion con tu cuenta y ves el menu de administracion.
+- [ ] Completaste el asistente de la seccion 10 (token del log, comprobaciones, superadministrador)
+      y ves el menu de administracion.
+- [ ] La cuenta de fabrica `Admin` / `changeme` ya no puede iniciar sesion (el login responde 403
+      `account pending approval` o `registration rejected: ...`; prueba en una ventana privada).
 - [ ] Importa un parche (Administracion > Parches) con el option file; ver
       [admin-guide.md](admin-guide.md).
 - [ ] Administracion > Lobbies: usa "Importar lobbies actuales" (si la lista esta vacia
@@ -317,6 +450,7 @@ hagan falta otros nombres de host.
 
 ## 13. Endurecimiento posterior a la instalacion
 
+- [ ] El asistente de configuracion esta completado y la cuenta `Admin` / `changeme` esta desactivada (seccion 10).
 - [ ] Ningun `CHANGE_ME` queda en `.env`: contrasenas de MySQL y de administracion de
       Sixserver generadas con `openssl rand -hex 24`.
 - [ ] `docker compose -f docker-compose.vps.yaml ps` y `ss -tlnp` confirman que 8191, 8190,

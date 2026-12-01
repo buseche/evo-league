@@ -113,7 +113,7 @@ Tras cambiar `.env` hay que **recrear** los contenedores afectados, porque `rest
 variables: `docker compose -f docker-compose.vps.yaml up -d evo-next` (o `sixserver`, `db`,
 `web`). Sixserver lee su configuracion (YAML de la imagen mas las variables `EVO_*` del `.env`)
 solo al arrancar. La contrasena de MySQL y `MYSQL_DATABASE` del `.env` **no** cambian una base
-ya creada (ver [deploy-vps.md](deploy-vps.md#actualizar-un-despliegue-existente)).
+ya creada (ver [deploy-vps.md](deploy-vps.md#14-actualizar-un-despliegue-existente)).
 
 ## Aplicar lobbies: que ocurre
 
@@ -239,6 +239,35 @@ docker compose -f docker-compose.vps.yaml exec db sh -c \
 Repite hasta que afecte 0 filas (el `LIMIT` evita bloqueos largos). Comprueba antes con
 `SELECT COUNT(*) ... WHERE created_at < ...` y no ejecutes un `DELETE` sin `WHERE`. Las
 filas borradas desaparecen tambien de la pantalla Auditoria.
+
+## Reabrir el asistente y recuperar el acceso
+
+El asistente de configuracion de la primera vez (ver
+[deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador-asistente-de-configuracion))
+**no requiere ninguna tarea programada** ni mantenimiento: el token vive solo en memoria y se
+regenera en cada reinicio mientras el asistente es necesario.
+
+Su estado se guarda en la tabla `evo_setup` (migracion `0007_evo_setup.sql`): una fila con
+`id = 1`, `completed_at` (UTC) y `completed_by` (el `player_id` del superadministrador creado,
+o `NULL` si se marco al detectar un administrador ya existente). Incluirla en los respaldos es
+suficiente (forma parte de la base de datos). Para consultarla:
+
+```bash
+docker compose -f docker-compose.vps.yaml exec db sh -c \
+  'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SELECT * FROM evo_setup"'
+```
+
+**Volver a ejecutar el asistente no esta soportado, por diseno**: una vez que existe la fila, los
+endpoints `/api/setup/verify`, `/checks` y `/complete` responden 404 y no hay forma de
+reabrirlos desde la web. No borres la fila de `evo_setup` para intentarlo: no esta probado ni es
+un procedimiento soportado (No verificado).
+
+Para **recuperar el acceso** (perdiste la contrasena del unico administrador) usa el
+procedimiento SQL de
+[deploy-vps.md](deploy-vps.md#105-recuperacion-por-sql-acceso-perdido): registrar una cuenta e
+insertar `admin_full = 'yes'` en `weblm_admin`. Si restauras un respaldo anterior al asistente
+en una base sin administradores, el asistente vuelve a aparecer porque la fila de `evo_setup` no
+existia en ese respaldo (No verificado).
 
 ## Cron del sitio legacy
 

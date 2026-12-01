@@ -5,7 +5,7 @@ Lo que cada cuenta ve en el menu de administracion y lo que la API le deja hacer
 pantallas estan en `/admin/tournaments`, `/admin/patches`, `/admin/lobbies`, `/admin/branding`,
 `/admin/members`, `/admin/roles` y `/admin/audit`. Una cuenta sin el permiso necesario recibe 403
 `missing permission <clave>` en la API y la SPA la devuelve a `/`. La primera cuenta
-administradora se crea segun [deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador).
+administradora se crea con el asistente de configuracion ([deploy-vps.md](deploy-vps.md#10-primera-cuenta-de-administrador-asistente-de-configuracion)).
 
 ## Roles y permisos
 
@@ -142,6 +142,35 @@ Los baneos creados por el cron legacy `setWordBans.php` (palabras prohibidas) so
 la web los reconoce, pero ese script no pone `approved = 'no'`: No verificado que Sixserver deje
 fuera a esos jugadores por si solo.
 
+## Panel de seguridad
+
+Los administradores (permiso `roles.manage`) ven, encima del contenido de cualquier pantalla del
+panel, un banner de seguridad si hay algo que corregir. Lo alimenta `GET /api/admin/security`;
+si esa consulta falla, el banner simplemente no aparece. Puede mostrar dos avisos:
+
+- **Cuenta Admin con la contrasena por defecto** (alerta roja): "La cuenta Admin sigue usando
+  la contrasena por defecto (changeme). Cualquiera puede entrar como administrador." Aparece
+  mientras la cuenta de fabrica `Admin` (player 1, aprobada) siga aceptando `changeme`. Incluye el
+  boton **Desactivar cuenta Admin**: pide confirmacion y llama a
+  `POST /api/admin/security/disable-default-admin`, que la deja no aprobada (rechazada con el
+  motivo "Cuenta por defecto desactivada"), cierra sus sesiones y registra
+  `security.default_admin_disabled` en la auditoria.
+- **Contrasena de administracion de Sixserver de ejemplo** (aviso amarillo): "La contrasena de
+  administracion de Sixserver es la de ejemplo." Sale cuando `SIXSERVER_ADMIN_PASSWORD` es
+  `yourpassword`, `CHANGE_ME`, `changeme` o `password`, o tiene menos de 12 caracteres (solo si
+  el reinicio desde el panel esta configurado). Genera una con `openssl rand -hex 24`, ponla en
+  `.env` y recrea los servicios (ver [deploy-vps.md](deploy-vps.md#5-generar-secretos)).
+
+El boton **se niega a actuar** en dos casos: con 409 `no other administrator` si al desactivar
+`Admin` el sistema se quedaria sin otro administrador aprobado (rol `admin` o `admin_full =
+'yes'`), para no dejarte sin acceso; y con 409 `default administrator is not active` si la
+cuenta ya no esta activa con `changeme`. En el primer caso, crea otro administrador antes (ver
+[deploy-vps.md](deploy-vps.md#105-recuperacion-por-sql-acceso-perdido) y
+[Asignar roles](#asignar-roles)).
+
+En una instalacion nueva el asistente de configuracion de la primera vez ya desactiva la cuenta
+`Admin`, y el banner solo se ve en despliegues anteriores a ese asistente.
+
 ## Auditoria
 
 Menu Auditoria (`/admin/audit`, `GET /api/admin/audit`; requiere `roles.manage`). Lista, de la mas
@@ -158,9 +187,11 @@ detalle. Se guarda en la tabla `evo_audit_log` y registra:
 | `member.warn` | Se advierte a un miembro | Motivo y duracion |
 | `member.ban_expired` | La tarea de expiracion restaura a un jugador | (ninguno; sin autor) |
 | `server.restart` | Se reinicia el servidor de juego desde Lobbies | (ninguno) |
+| `setup.complete` | El asistente de configuracion crea el superadministrador (el autor y el objetivo son la cuenta creada) | (ninguno) |
+| `setup.default_admin_disabled` | El asistente desactiva la cuenta `Admin` de fabrica (autor: el nuevo administrador; objetivo: player 1) | (ninguno) |
+| `security.default_admin_disabled` | Un administrador usa el boton del banner de seguridad | (ninguno) |
 
-El detalle se corta a 500 caracteres. La interfaz traduce las acciones a etiquetas en espanol; si no conoce una
-(es el caso de `member.ban_expired`) muestra la clave tal cual. No se registran los cambios de torneos, parches, lobbies ni marca, ni los
+El detalle se corta a 500 caracteres. La interfaz traduce las acciones a etiquetas en espanol (por ejemplo `setup.complete` se ve como "Configuracion inicial completada"); si no conoce una, muestra la clave tal cual. No se registran los cambios de torneos, parches, lobbies ni marca, ni los
 inicios de sesion. La tabla no se poda sola (ver
 [operations.md](operations.md#retencion-del-registro-de-auditoria)).
 

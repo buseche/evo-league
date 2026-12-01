@@ -39,6 +39,23 @@ a `0.1.0` antes de etiquetar.
   servidor de juego.
 - Tarea automatica de expiracion de baneos y advertencias temporales, configurable con
   `BAN_EXPIRY_INTERVAL_SECS` (300 s por defecto; `0` la desactiva).
+- Asistente de configuracion inicial en `evo-next` (`/setup`, migracion `0007_evo_setup.sql`,
+  tabla `evo_setup`). Cuando no hay un administrador real, `evo-next` genera al arrancar un
+  token de un solo uso y lo escribe en su log (`SETUP TOKEN: XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`);
+  el asistente pide el token, ejecuta 9 comprobaciones (`database`, `schema`, `migrations`,
+  `sixserver_stats`, `sixserver_running`, `sixserver_admin`, `sixserver_admin_password`,
+  `default_admin`, `cookies`; solo las tres primeras bloquean) y crea el superadministrador
+  (rol `admin` explicito en `evo_user_roles`, serial de PES6 opcional). Al terminar inicia la
+  sesion, desactiva la cuenta de fabrica `Admin` solo si conserva `changeme` y registra
+  `setup.complete` y `setup.default_admin_disabled` en la auditoria. Endpoints publicos:
+  `GET /api/setup/status`, `POST /api/setup/verify`, `GET /api/setup/checks` y
+  `POST /api/setup/complete`. Los despliegues que ya tienen otro administrador real no ven el
+  asistente.
+- Banner de seguridad en el panel de administracion (`GET /api/admin/security`,
+  `POST /api/admin/security/disable-default-admin`, permiso `roles.manage`): avisa si la cuenta
+  `Admin` sigue con `changeme` (con boton "Desactivar cuenta Admin", que se niega si no quedaria
+  otro administrador; registra `security.default_admin_disabled`) y si la contrasena de
+  administracion de Sixserver es de ejemplo.
 
 ### Changed
 
@@ -81,6 +98,11 @@ a `0.1.0` antes de etiquetar.
   (o `registration rejected` sin motivo) y `account pending approval`.
 - El menu lateral muestra cada entrada de administracion segun el permiso; la entrada
   "Administracion" pasa a llamarse "Gestionar torneos".
+- La guia de despliegue (`evo-next/docs/deploy-vps.md`) usa el asistente de configuracion como
+  via principal para crear el primer administrador; el procedimiento SQL con `weblm_admin` pasa
+  a ser solo de recuperacion de acceso. La documentacion de administracion, operacion,
+  configuracion y solucion de problemas se actualizo en consecuencia (no hay variables de
+  entorno para el primer administrador).
 
 ### Fixed
 
@@ -94,6 +116,21 @@ a `0.1.0` antes de etiquetar.
 
 ### Security
 
+- **Cuenta `Admin` con contrasena por defecto.** `setup/dbinit.sql` inserta la cuenta `Admin`
+  (player 1, aprobada, `admin_full = 'yes'`) con la contrasena publica `changeme`; antes de este
+  cambio, en una instalacion nueva cualquiera podia iniciar sesion como administrador
+  (verificado). Mitigacion: el asistente de configuracion desactiva esa cuenta al crear el
+  superadministrador (solo si conserva `changeme`) y, en despliegues existentes con otro
+  administrador, el banner de seguridad ofrece desactivarla. Quien ya tenga un despliegue creado
+  desde ese volcado debe iniciar sesion y usar el boton, o ejecutar
+  `UPDATE weblm_players SET approved='no' WHERE player_id=1 AND name='Admin';` tras comprobar
+  que existe otro administrador.
+- El token del asistente se genera con el CSPRNG del sistema (150 bits), vive solo en memoria,
+  no se guarda ni lo devuelve ninguna API y solo se escribe en el log del arranque; se compara en
+  tiempo constante. Las comprobaciones, la verificacion y la finalizacion comparten el limitador
+  del login (10 fallos por IP en 15 minutos, 429). Los endpoints `verify`, `checks` y `complete`
+  responden 404 en cuanto el asistente termina. La finalizacion se serializa con un bloqueo de
+  MySQL (`GET_LOCK`) para que una carrera produzca un solo administrador.
 - Ya no hay secretos ni valores especificos del entorno en el compose VPS ni en YAML
   versionados que deban editarse en el servidor: las contrasenas de MySQL y de la API de
   administracion de Sixserver son obligatorias y sin valor por defecto

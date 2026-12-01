@@ -15,12 +15,12 @@ beforeEach(() => vi.unstubAllGlobals())
 
 describe('AdminAuditView', () => {
   it('renders entries in server order with human labels and the raw fallback', async () => {
-    const actions = ['role.assign', 'member.approve', 'member.reject', 'member.ban', 'member.unban', 'member.warn', 'member.ban_expired', 'server.restart', 'custom.thing']
+    const actions = ['role.assign', 'member.approve', 'member.reject', 'member.ban', 'member.unban', 'member.warn', 'member.ban_expired', 'server.restart', 'setup.complete', 'setup.default_admin_disabled', 'security.default_admin_disabled', 'custom.thing']
     const { w } = await mountView({
       'GET /api/admin/audit': () => jsonResponse({ items: actions.map((a, i) => auditEntry(100 - i, { action: a })), nextCursor: null }),
     })
     const labels = w.findAll('[data-test="action"]').map((c) => c.text())
-    expect(labels).toEqual(['Asignación de roles', 'Miembro aprobado', 'Miembro rechazado', 'Miembro baneado', 'Miembro desbaneado', 'Advertencia a miembro', 'Baneo vencido (automático)', 'Reinicio del servidor', 'custom.thing'])
+    expect(labels).toEqual(['Asignación de roles', 'Miembro aprobado', 'Miembro rechazado', 'Miembro baneado', 'Miembro desbaneado', 'Advertencia a miembro', 'Baneo vencido (automático)', 'Reinicio del servidor', 'Configuración inicial completada', 'Cuenta Admin por defecto desactivada (asistente)', 'Cuenta Admin por defecto desactivada (panel de seguridad)', 'custom.thing'])
     const first = w.find('[data-test="audit-row"]').text()
     expect(first).toContain('Admin')
     expect(first).toContain('Rival')

@@ -24,6 +24,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'member.ban': 'Miembro baneado',
   'member.unban': 'Miembro desbaneado',
   'member.warn': 'Advertencia a miembro',
+  'member.ban_expired': 'Baneo vencido (automático)',
   'server.restart': 'Reinicio del servidor',
 }
 

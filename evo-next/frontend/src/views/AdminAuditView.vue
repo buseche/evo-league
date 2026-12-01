@@ -45,7 +45,7 @@ onMounted(() => load(null))
             <tbody>
               <tr v-for="e in items" :key="e.id" data-test="audit-row">
                 <td class="text-nowrap">{{ formatDate(e.createdAt) }}</td>
-                <td>{{ e.actorName ?? '-' }}</td>
+                <td>{{ e.actorName ?? 'Sistema' }}</td>
                 <td data-test="action">{{ auditActionLabel(e.action) }}</td>
                 <td>{{ e.targetName ?? '-' }}</td>
                 <td class="small text-muted">{{ detailsText(e.details) }}</td>

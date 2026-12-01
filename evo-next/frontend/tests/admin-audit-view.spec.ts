@@ -15,25 +15,25 @@ beforeEach(() => vi.unstubAllGlobals())
 
 describe('AdminAuditView', () => {
   it('renders entries in server order with human labels and the raw fallback', async () => {
-    const actions = ['role.assign', 'member.approve', 'member.reject', 'member.ban', 'member.unban', 'member.warn', 'server.restart', 'custom.thing']
+    const actions = ['role.assign', 'member.approve', 'member.reject', 'member.ban', 'member.unban', 'member.warn', 'member.ban_expired', 'server.restart', 'custom.thing']
     const { w } = await mountView({
       'GET /api/admin/audit': () => jsonResponse({ items: actions.map((a, i) => auditEntry(100 - i, { action: a })), nextCursor: null }),
     })
     const labels = w.findAll('[data-test="action"]').map((c) => c.text())
-    expect(labels).toEqual(['Asignación de roles', 'Miembro aprobado', 'Miembro rechazado', 'Miembro baneado', 'Miembro desbaneado', 'Advertencia a miembro', 'Reinicio del servidor', 'custom.thing'])
+    expect(labels).toEqual(['Asignación de roles', 'Miembro aprobado', 'Miembro rechazado', 'Miembro baneado', 'Miembro desbaneado', 'Advertencia a miembro', 'Baneo vencido (automático)', 'Reinicio del servidor', 'custom.thing'])
     const first = w.find('[data-test="audit-row"]').text()
     expect(first).toContain('Admin')
     expect(first).toContain('Rival')
     expect(w.find('[data-test="load-more"]').exists()).toBe(false)
   })
 
-  it('shows details as text and dashes for missing actor or target', async () => {
+  it('shows details as text, Sistema for a missing actor and a dash for a missing target', async () => {
     const { w } = await mountView({
       'GET /api/admin/audit': () => jsonResponse({ items: [auditEntry(1, { actorName: null, targetName: null, details: { days: 7 } })], nextCursor: null }),
     })
     const row = w.find('[data-test="audit-row"]')
     expect(row.text()).toContain('{"days":7}')
-    expect(row.findAll('td')[1]!.text()).toBe('-')
+    expect(row.findAll('td')[1]!.text()).toBe('Sistema')
     expect(row.findAll('td')[3]!.text()).toBe('-')
   })
 

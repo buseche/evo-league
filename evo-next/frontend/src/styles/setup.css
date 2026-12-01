@@ -1,0 +1,32 @@
+/* El asistente necesita mas ancho que la caja de login de AdminLTE (360px). */
+.login-box.setup-box { width: min(640px, calc(100vw - 2rem)); }
+
+.setup-steps { display: flex; list-style: none; padding: 0; margin: 0 0 1.25rem; }
+.setup-step { flex: 1; text-align: center; color: #6c757d; position: relative; min-width: 0; }
+.setup-step::before { content: ''; position: absolute; top: 14px; left: -50%; width: 100%; height: 2px; background: #dee2e6; z-index: 0; }
+.setup-step:first-child::before { display: none; }
+.setup-step.done::before, .setup-step.active::before { background: #28a745; }
+.setup-step-dot { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: #dee2e6; font-weight: 600; font-size: .875rem; }
+.setup-step.active .setup-step-dot { background: #007bff; color: #fff; }
+.setup-step.done .setup-step-dot { background: #28a745; color: #fff; }
+.setup-step.active { color: #212529; font-weight: 600; }
+.setup-step-label { display: block; font-size: .75rem; margin-top: .25rem; overflow-wrap: anywhere; }
+
+.setup-code { display: flex; align-items: center; gap: .5rem; background: #f4f6f9; border: 1px solid #dee2e6; border-radius: .25rem; padding: .5rem .75rem; margin-bottom: .5rem; }
+.setup-code { flex-wrap: wrap; }
+.setup-code code { flex: 1 1 14rem; min-width: 0; white-space: normal; overflow-wrap: anywhere; user-select: all; color: #212529; }
+.setup-code .btn { flex: none; }
+
+.setup-checks { margin: 0 0 1rem; }
+.setup-check { display: flex; gap: .75rem; align-items: flex-start; padding: .5rem 0; border-bottom: 1px solid #f1f1f1; }
+.setup-check > div { min-width: 0; overflow-wrap: anywhere; }
+.setup-check-icon { flex: none; width: 1.5rem; text-align: center; margin-top: .15rem; }
+
+.setup-actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; }
+.setup-actions .btn { flex: 1 1 auto; }
+
+@media (max-width: 480px) {
+  .setup-step-label { display: none; }
+  .setup-step.active .setup-step-label { display: block; position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+  .setup-steps { margin-bottom: 2rem; }
+}

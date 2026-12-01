@@ -79,7 +79,7 @@ impl From<AuthContext> for MeOut {
     }
 }
 
-fn with_cookie(cookie: String, res: impl IntoResponse) -> Response {
+pub(crate) fn with_cookie(cookie: String, res: impl IntoResponse) -> Response {
     let mut res = res.into_response();
     if let Ok(v) = cookie.parse() {
         res.headers_mut().append(header::SET_COOKIE, v);
@@ -87,7 +87,7 @@ fn with_cookie(cookie: String, res: impl IntoResponse) -> Response {
     res
 }
 
-async fn start_session(state: &AppState, player_id: i32) -> Result<String, AppError> {
+pub(crate) async fn start_session(state: &AppState, player_id: i32) -> Result<String, AppError> {
     let token = session::new_token().map_err(|e| AppError::Internal(format!("rng failed: {e}")))?;
     let ttl = u64::from(state.config.session_ttl_hours) * 3600;
     repo::create_session(&state.pool, &session::hash_token(&token), player_id, ttl).await?;

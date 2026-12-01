@@ -17,6 +17,7 @@ pub mod lobbies;
 pub mod members;
 pub mod patches;
 pub mod seed;
+pub mod setup_env;
 pub mod sixgame;
 pub mod tourney;
 
@@ -36,6 +37,17 @@ pub async fn build_state_with(
         eprintln!("skipped: TEST_DATABASE_URL unset");
         return None;
     };
+    Some(build_state_at(&url, auto_approve, secure, extra).await)
+}
+
+/// Same as `build_state_with` against an explicit database URL (isolated wizard schemas).
+pub async fn build_state_at(
+    url: &str,
+    auto_approve: bool,
+    secure: bool,
+    extra: &[(&str, String)],
+) -> (MySqlPool, AppState) {
+    let url = url.to_string();
     let pool = evo_next::db::connect(&url).await.unwrap();
     evo_next::db::migrate(&pool).await.unwrap();
     let (u, a, s) = (url.clone(), auto_approve.to_string(), secure.to_string());
@@ -55,7 +67,7 @@ pub async fn build_state_with(
     })
     .unwrap();
     let state = AppState::new(pool.clone(), config);
-    Some((pool, state))
+    (pool, state)
 }
 
 pub fn unique_name() -> String {

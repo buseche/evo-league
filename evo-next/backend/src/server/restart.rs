@@ -22,17 +22,7 @@ pub enum RestartError {
 /// Always POST: Sixserver's GET /restart is only a help page and never restarts anything.
 /// Proxies and redirects are off because this is a fixed internal endpoint with credentials.
 pub async fn request_restart(admin: &SixserverAdmin) -> Result<(), RestartError> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(TOTAL_TIMEOUT)
-        .redirect(Policy::none())
-        .no_proxy()
-        .danger_accept_invalid_certs(admin.tls_insecure)
-        .build()
-        .map_err(|e| {
-            tracing::warn!(error = %e, "could not build the sixserver admin client");
-            RestartError::Unreachable
-        })?;
+    let client = build_client(admin)?;
     let res = client
         .post(format!("{}/restart", admin.url))
         .basic_auth(&admin.user, Some(&admin.password))
@@ -49,6 +39,35 @@ pub async fn request_restart(admin: &SixserverAdmin) -> Result<(), RestartError>
     } else {
         Err(RestartError::Rejected(status.as_u16()))
     }
+}
+
+/// Lightweight authenticated GET of the admin root, used by the setup wizard to tell whether
+/// the restart client can reach Sixserver. Returns the HTTP status; nothing is changed.
+pub async fn probe_admin(admin: &SixserverAdmin) -> Result<u16, RestartError> {
+    let res = build_client(admin)?
+        .get(format!("{}/", admin.url))
+        .basic_auth(&admin.user, Some(&admin.password))
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::warn!(error = %e, "sixserver admin probe failed");
+            RestartError::Unreachable
+        })?;
+    Ok(res.status().as_u16())
+}
+
+fn build_client(admin: &SixserverAdmin) -> Result<reqwest::Client, RestartError> {
+    reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(TOTAL_TIMEOUT)
+        .redirect(Policy::none())
+        .no_proxy()
+        .danger_accept_invalid_certs(admin.tls_insecure)
+        .build()
+        .map_err(|e| {
+            tracing::warn!(error = %e, "could not build the sixserver admin client");
+            RestartError::Unreachable
+        })
 }
 
 /// Allows one restart per window. The slot is released when the call fails so a transient

@@ -13,5 +13,6 @@ pub mod patches;
 pub mod players;
 pub mod routes;
 pub mod server;
+pub mod setup;
 pub mod state;
 pub mod tournaments;

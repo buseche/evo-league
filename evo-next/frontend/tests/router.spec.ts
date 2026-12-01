@@ -3,12 +3,18 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '@/router'
 import { useAuthStore } from '@/stores/auth'
+import { useSetupStore } from '@/stores/setup'
 
 const sessionUser = (permissions: string[], isAdmin = false) => ({ id: 1, name: 'a', isAdmin, roles: [] as string[], permissions })
 
-function setup(user: ReturnType<typeof sessionUser> | null) {
+function setup(user: ReturnType<typeof sessionUser> | null, required: boolean | 'fail' = false) {
   setActivePinia(createPinia())
   const auth = useAuthStore()
+  const setupStore = useSetupStore()
+  setupStore.loadStatus = async () => {
+    setupStore.required = required === 'fail' ? false : required
+    setupStore.loaded = true
+  }
   auth.fetchMe = async () => {
     auth.user = user
     auth.loaded = true
@@ -94,9 +100,70 @@ describe('router guards', () => {
     })
   })
 
+  describe('setup guard matrix', () => {
+    it.each(['/', '/login', '/register', '/matches', '/admin/roles', '/nope'])('required: %s redirects to /setup', async (path) => {
+      const router = setup(null, true)
+      await router.push(path)
+      expect(router.currentRoute.value.path).toBe('/setup')
+    })
+
+    it('required: /setup is reachable and does not need the session', async () => {
+      const router = setup(null, true)
+      await router.push('/setup')
+      expect(router.currentRoute.value.name).toBe('setup')
+    })
+
+    it('required: even an authenticated user is sent to /setup', async () => {
+      const router = setup(sessionUser(['roles.manage']), true)
+      await router.push('/')
+      expect(router.currentRoute.value.path).toBe('/setup')
+    })
+
+    it('not required: /setup goes to /login for guests', async () => {
+      const router = setup(null, false)
+      await router.push('/setup')
+      expect(router.currentRoute.value.path).toBe('/login')
+    })
+
+    it('not required: /setup goes home when authenticated', async () => {
+      const router = setup(sessionUser([]), false)
+      await router.push('/setup')
+      expect(router.currentRoute.value.path).toBe('/')
+    })
+
+    it('status failure behaves as not required and never traps the user', async () => {
+      const router = setup(null, 'fail')
+      await router.push('/matches')
+      expect(router.currentRoute.value.path).toBe('/login')
+    })
+
+    it('loads the status only once across navigations', async () => {
+      setActivePinia(createPinia())
+      const store = useSetupStore()
+      let calls = 0
+      store.loadStatus = async () => {
+        calls++
+        store.required = false
+        store.loaded = true
+      }
+      const auth = useAuthStore()
+      auth.fetchMe = async () => {
+        auth.user = null
+        auth.loaded = true
+      }
+      const router = createAppRouter(createMemoryHistory())
+      await router.push('/login')
+      await router.push('/register')
+      expect(calls).toBe(1)
+    })
+  })
+
   it('fetches the session only once', async () => {
     setActivePinia(createPinia())
     const auth = useAuthStore()
+    const setupStore = useSetupStore()
+    setupStore.loaded = true
+    setupStore.required = false
     let calls = 0
     auth.fetchMe = async () => {
       calls++

@@ -37,7 +37,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     evo_next::auth::spawn_session_cleanup(pool.clone());
     evo_next::tournaments::linker::spawn_linker(pool.clone(), config.linker_interval_secs);
     evo_next::members::expiry::spawn_expiry(pool.clone(), config.ban_expiry_interval_secs);
-    let app = build_router(AppState::new(pool, config));
+    let state = AppState::new(pool, config);
+    evo_next::setup::init(&state).await?;
+    let app = build_router(state);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("listening on {addr}");
     axum::serve(listener, app)

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useSetupStore } from '@/stores/setup'
 import type { Permission } from '@/utils/permissions'
 
 declare module 'vue-router' {
@@ -7,6 +8,7 @@ declare module 'vue-router' {
     layout?: 'admin' | 'guest'
     title?: string
     guestOnly?: boolean
+    isSetup?: boolean
     requiresAuth?: boolean
     requiresPermission?: Permission | Permission[]
   }
@@ -17,6 +19,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     history,
     routes: [
       { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { layout: 'guest', guestOnly: true, title: 'Iniciar sesión' } },
+      { path: '/setup', name: 'setup', component: () => import('@/views/SetupWizardView.vue'), meta: { layout: 'guest', isSetup: true, title: 'Configuración inicial' } },
       { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { layout: 'guest', guestOnly: true, title: 'Registro' } },
       { path: '/', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { layout: 'admin', requiresAuth: true, title: 'Panel' } },
       { path: '/matches', name: 'matches', component: () => import('@/views/MatchHistoryView.vue'), meta: { layout: 'admin', requiresAuth: true, title: 'Mis partidos' } },
@@ -36,7 +39,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
 
   router.beforeEach(async (to) => {
     const auth = useAuthStore()
+    const setup = useSetupStore()
+    if (!setup.loaded) await setup.loadStatus()
+    // A fresh install has no accounts, so every other route is pointless until the wizard finishes.
+    if (setup.required) return to.meta.isSetup ? true : { path: '/setup' }
     if (!auth.loaded) await auth.fetchMe()
+    if (to.meta.isSetup) return { path: auth.user ? '/' : '/login' }
     if (to.meta.guestOnly && auth.user) return { path: '/' }
     if (to.meta.requiresAuth && !auth.user) {
       return { path: '/login', query: { redirect: to.fullPath } }

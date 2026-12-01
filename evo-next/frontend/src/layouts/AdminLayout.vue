@@ -10,6 +10,7 @@ import type { Permission } from '@/utils/permissions'
 import OnlineBadge from '@/components/OnlineBadge.vue'
 import AppBrand from '@/components/AppBrand.vue'
 import AppFooter from '@/components/AppFooter.vue'
+import SecurityBanner from '@/components/SecurityBanner.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -123,7 +124,7 @@ async function onLogout(): Promise<void> {
         </div>
       </section>
       <section class="content">
-        <div class="container-fluid"><slot /></div>
+        <div class="container-fluid"><SecurityBanner /><slot /></div>
       </section>
     </div>
 

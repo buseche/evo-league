@@ -6,6 +6,7 @@ import 'overlayscrollbars/css/OverlayScrollbars.min.css'
 import 'admin-lte/dist/css/adminlte.min.css'
 import 'sweetalert2/dist/sweetalert2.min.css'
 import './styles/notify.css'
+import './styles/setup.css'
 import App from './App.vue'
 import { createAppRouter } from './router'
 

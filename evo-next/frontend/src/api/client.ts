@@ -58,8 +58,8 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   return json?.data as T
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+async function request<T>(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json', ...extraHeaders }
   const init: RequestInit = { method, credentials: 'same-origin', headers }
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -82,7 +82,7 @@ export const apiPostRaw = <T>(path: string, body: ArrayBuffer | Blob, query: Rec
 export const apiPutRaw = <T>(path: string, body: ArrayBuffer | Blob, query: Record<string, string | undefined> = {}) =>
   rawRequest<T>('PUT', path, body, query)
 
-export const apiGet = <T>(path: string) => request<T>('GET', path)
+export const apiGet = <T>(path: string, headers?: Record<string, string>) => request<T>('GET', path, undefined, headers)
 export const apiPost = <T>(path: string, body?: unknown) => request<T>('POST', path, body)
 export const apiPut = <T>(path: string, body?: unknown) => request<T>('PUT', path, body)
 export const apiDelete = <T>(path: string) => request<T>('DELETE', path)

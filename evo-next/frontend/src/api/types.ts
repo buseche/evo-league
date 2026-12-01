@@ -258,3 +258,29 @@ export interface LogoUploadResult {
   hasLogo: true
   logoVersion: string
 }
+
+export type SetupCheckStatus = 'ok' | 'warn' | 'fail'
+
+export interface SetupCheck {
+  key: string
+  label: string
+  status: SetupCheckStatus
+  detail: string
+}
+
+export interface SetupChecks {
+  checks: SetupCheck[]
+  canContinue: boolean
+}
+
+export interface SetupCompletePayload {
+  token: string
+  name: string
+  password: string
+  serial?: string
+}
+
+export interface SecurityStatus {
+  defaultAdminActive: boolean
+  sixserverAdminPasswordDefault: boolean
+}

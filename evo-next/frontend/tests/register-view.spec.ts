@@ -9,7 +9,8 @@ async function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createAppRouter(createMemoryHistory())
-  // Resolve the guard's session lookup first so later assertions only see form traffic.
+  // Resolve the guard's setup-status and session lookups first so later assertions only see form traffic.
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, data: { required: false } }), { status: 200 }))
   fetchMock.mockResolvedValueOnce(
     new Response(JSON.stringify({ type: 'x', title: 'Unauthorized', status: 401 }), {
       status: 401,

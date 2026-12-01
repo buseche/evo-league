@@ -26,6 +26,14 @@ describe('api client', () => {
     expect(init.method).toBe('GET')
   })
 
+  it('sends extra headers on apiGet without dropping Accept', async () => {
+    const fetchMock = mockFetch(200, { ok: true, data: {} })
+    await apiGet('/api/x', { 'X-Setup-Token': 'ABC' })
+    const headers = (fetchMock.mock.calls[0]?.[1] as RequestInit).headers as Record<string, string>
+    expect(headers['X-Setup-Token']).toBe('ABC')
+    expect(headers.Accept).toBe('application/json')
+  })
+
   it('sends JSON bodies for post and put, none for delete', async () => {
     const fetchMock = mockFetch(200, { ok: true, data: null })
     await apiPost('/api/x', { n: 1 })

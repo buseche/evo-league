@@ -123,6 +123,25 @@ services:
     networks:
       - evo_net
 
+  # ─────────────────────────────────────────────
+  #  evo-next (Rust API + SPA)
+  # ─────────────────────────────────────────────
+  evo-next:
+    build:
+      context: ./evo-next
+      dockerfile: Dockerfile
+    container_name: evo_next
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${EVO_NEXT_DATABASE_URL:?set EVO_NEXT_DATABASE_URL}
+    ports:
+      - "127.0.0.1:8083:8090"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - evo_net
+
 # ─────────────────────────────────────────────────────────────────────────────
 #  Volumes and networks
 # ─────────────────────────────────────────────────────────────────────────────

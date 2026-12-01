@@ -1,0 +1,49 @@
+import { ref } from 'vue'
+import { defineStore } from 'pinia'
+import { ApiError, apiGet, apiPost, setUnauthorizedHandler } from '@/api/client'
+import type { SessionUser } from '@/api/types'
+
+export interface RegisterPayload {
+  name: string
+  password: string
+  serial: string
+  email?: string
+}
+
+export const useAuthStore = defineStore('auth', () => {
+  const user = ref<SessionUser | null>(null)
+  const loaded = ref(false)
+
+  // An expired session mid-use must drop local state so guards redirect to login.
+  setUnauthorizedHandler(() => {
+    user.value = null
+  })
+
+  async function fetchMe(): Promise<void> {
+    try {
+      user.value = await apiGet<SessionUser>('/api/auth/me')
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) throw e
+      user.value = null
+    } finally {
+      loaded.value = true
+    }
+  }
+
+  async function login(name: string, password: string): Promise<void> {
+    user.value = await apiPost<SessionUser>('/api/auth/login', { name, password })
+    loaded.value = true
+  }
+
+  async function register(payload: RegisterPayload): Promise<void> {
+    user.value = await apiPost<SessionUser>('/api/auth/register', payload)
+    loaded.value = true
+  }
+
+  async function logout(): Promise<void> {
+    await apiPost('/api/auth/logout')
+    user.value = null
+  }
+
+  return { user, loaded, fetchMe, login, register, logout }
+})

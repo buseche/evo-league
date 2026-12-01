@@ -1,0 +1,70 @@
+import type { Envelope, Problem } from './types'
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly title: string
+  readonly detail: string
+  readonly type: string
+
+  constructor(problem: Problem) {
+    super(problem.detail ?? problem.title)
+    this.name = 'ApiError'
+    this.status = problem.status
+    this.title = problem.title
+    this.detail = problem.detail ?? problem.title
+    this.type = problem.type
+  }
+}
+
+type UnauthorizedHandler = () => void
+
+let onUnauthorized: UnauthorizedHandler = () => {}
+
+// The auth store registers here so the client stays free of store imports.
+export function setUnauthorizedHandler(handler: UnauthorizedHandler): void {
+  onUnauthorized = handler
+}
+
+function isProblem(value: unknown): value is Problem {
+  return typeof value === 'object' && value !== null && 'status' in value && 'title' in value
+}
+
+async function readJson(res: Response): Promise<unknown> {
+  try {
+    return await res.json()
+  } catch {
+    return undefined
+  }
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  const body = await readJson(res)
+  if (isProblem(body)) return new ApiError(body)
+  return new ApiError({ type: 'about:blank', title: res.statusText || 'Request failed', status: res.status })
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  const init: RequestInit = { method, credentials: 'same-origin', headers }
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    init.body = JSON.stringify(body)
+  }
+  let res: Response
+  try {
+    res = await fetch(path, init)
+  } catch {
+    throw new ApiError({ type: 'about:blank', title: 'Network error', status: 0, detail: 'No se pudo contactar con el servidor' })
+  }
+  if (!res.ok) {
+    if (res.status === 401) onUnauthorized()
+    throw await toError(res)
+  }
+  const json = (await readJson(res)) as Envelope<T> | undefined
+  return json?.data as T
+}
+
+export const apiGet = <T>(path: string) => request<T>('GET', path)
+export const apiPost = <T>(path: string, body?: unknown) => request<T>('POST', path, body)
+export const apiPut = <T>(path: string, body?: unknown) => request<T>('PUT', path, body)
+export const apiDelete = <T>(path: string) => request<T>('DELETE', path)

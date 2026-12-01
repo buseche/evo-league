@@ -1,0 +1,32 @@
+pub mod health;
+
+use axum::http::StatusCode;
+use axum::response::Response;
+use axum::routing::get;
+use axum::Router;
+use tower_http::services::{ServeDir, ServeFile};
+use tower_http::trace::TraceLayer;
+
+use crate::error::AppError;
+use crate::state::AppState;
+
+async fn api_not_found() -> Response {
+    AppError::problem_response(StatusCode::NOT_FOUND, "resource not found")
+}
+
+pub fn api_router() -> Router<AppState> {
+    Router::new()
+        .route("/health", get(health::health))
+        .fallback(api_not_found)
+}
+
+pub fn build_router(state: AppState) -> Router {
+    let static_dir = state.config.static_dir.clone();
+    // Non-/api paths that miss a static file get index.html so the SPA router can resolve them.
+    let spa = ServeDir::new(&static_dir).fallback(ServeFile::new(static_dir.join("index.html")));
+    Router::new()
+        .nest("/api", api_router())
+        .fallback_service(spa)
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}

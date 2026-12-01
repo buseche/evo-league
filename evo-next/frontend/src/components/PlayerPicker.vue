@@ -52,6 +52,7 @@ function move(index: number, delta: number): void {
       <ol class="pl-3">
         <li v-for="(p, i) in selected" :key="p.id" data-test="selected">
           {{ p.name }}
+          <slot name="row" :player="p" :index="i" />
           <button type="button" class="btn btn-xs btn-link" data-test="up" :disabled="i === 0" @click="move(i, -1)"><i class="fas fa-arrow-up" /></button>
           <button type="button" class="btn btn-xs btn-link" data-test="down" :disabled="i === selected.length - 1" @click="move(i, 1)"><i class="fas fa-arrow-down" /></button>
           <button type="button" class="btn btn-xs btn-link text-danger" data-test="remove" @click="remove(p)"><i class="fas fa-times" /></button>

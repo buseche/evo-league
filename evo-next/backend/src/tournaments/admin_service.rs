@@ -6,6 +6,8 @@ use super::detail;
 use super::engine::{
     build_knockout, draw_groups, is_complete, round_robin, DrawMode, GroupQualifier,
 };
+use super::entries_input::EntryInput;
+use super::entry_teams;
 use super::errors::engine_error;
 use super::input::ValidNewTournament;
 use super::match_repo::{self, NewMatch};
@@ -21,22 +23,27 @@ pub async fn create(
     admin_id: i32,
     v: &ValidNewTournament,
 ) -> Result<TournamentView, AppError> {
-    let mut conn = pool.acquire().await?;
+    let mut tx = pool.begin().await?;
+    if let Some(patch_id) = v.patch_id {
+        entry_teams::ensure_patch(&mut tx, patch_id).await?;
+    }
     let id = repo::insert_tournament(
-        &mut conn,
+        &mut tx,
         &NewTournament {
             name: &v.name,
             num_groups: v.num_groups,
             qualifiers_per_group: v.qualifiers_per_group,
             group_legs: v.group_legs,
             starts_at_epoch: v.starts_at_epoch,
+            patch_id: v.patch_id,
             created_by: admin_id,
         },
     )
     .await?;
-    let row = repo::find_tournament(&mut conn, id)
+    let row = repo::find_tournament(&mut tx, id)
         .await?
         .ok_or_else(|| AppError::Internal("created tournament vanished".into()))?;
+    tx.commit().await?;
     Ok(row.into())
 }
 
@@ -73,25 +80,27 @@ pub async fn delete(pool: &MySqlPool, id: i64) -> Result<(), AppError> {
 pub async fn set_entries(
     pool: &MySqlPool,
     id: i64,
-    player_ids: &[i32],
+    inputs: &[EntryInput],
 ) -> Result<DetailView, AppError> {
     let mut tx = pool.begin().await?;
-    lock_in_status(
+    let t = lock_in_status(
         &mut tx,
         id,
         Status::Draft,
         "entries can only change while in draft",
     )
     .await?;
-    let approved = repo::approved_player_ids(&mut tx, player_ids).await?;
+    let player_ids: Vec<i32> = inputs.iter().map(|e| e.player_id).collect();
+    let approved = repo::approved_player_ids(&mut tx, &player_ids).await?;
     if approved.len() != player_ids.len() {
         return Err(AppError::Unprocessable(
             "every player must exist and be approved".into(),
         ));
     }
+    entry_teams::validate_teams(&mut tx, t.patch_id, inputs).await?;
     repo::delete_entries(&mut tx, id).await?;
-    for (i, pid) in player_ids.iter().enumerate() {
-        repo::insert_entry(&mut tx, id, *pid, i as i64 + 1).await?;
+    for (i, e) in inputs.iter().enumerate() {
+        repo::insert_entry(&mut tx, id, e.player_id, e.team_index, i as i64 + 1).await?;
     }
     let out = detail::load(&mut tx, id).await?;
     tx.commit().await?;

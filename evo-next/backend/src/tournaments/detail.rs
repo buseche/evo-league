@@ -93,6 +93,8 @@ mod tests {
             player_name: format!("p{id}"),
             group_label: group.map(String::from),
             seed: None,
+            team_index: None,
+            team_name: None,
         }
     }
 

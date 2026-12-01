@@ -7,9 +7,10 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::Router;
 
+use super::entries_input::{validate_entries, EntriesBody};
 use super::input::{
-    like_pattern, parse_draw_mode, validate_entries, validate_new, validate_score, DrawBody,
-    EntriesBody, NewTournamentBody, ScoreBody,
+    like_pattern, parse_draw_mode, validate_new, validate_score, DrawBody, NewTournamentBody,
+    ScoreBody,
 };
 use super::result_service::{record_result, RecordRequest, Source};
 use super::routes::parse_id;
@@ -72,9 +73,9 @@ async fn entries(
     ApiJson(body): ApiJson<EntriesBody>,
 ) -> Result<ApiResponse<DetailView>, AppError> {
     let id = parse_id(&id)?;
-    let ids = validate_entries(body)?;
+    let inputs = validate_entries(body)?;
     Ok(ApiResponse::new(
-        admin_service::set_entries(&state.pool, id, &ids).await?,
+        admin_service::set_entries(&state.pool, id, &inputs).await?,
     ))
 }
 

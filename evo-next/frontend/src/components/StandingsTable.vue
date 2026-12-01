@@ -2,7 +2,7 @@
 import type { StandingRow } from '@/api/types'
 import { nameOf } from '@/utils/tournament'
 
-defineProps<{ rows: StandingRow[]; names: Record<number, string>; qualifiers: number }>()
+defineProps<{ rows: StandingRow[]; names: Record<number, string>; qualifiers: number; teams?: Record<number, string> }>()
 </script>
 
 <template>
@@ -23,7 +23,10 @@ defineProps<{ rows: StandingRow[]; names: Record<number, string>; qualifiers: nu
           :class="{ 'table-success': r.position <= qualifiers, qualified: r.position <= qualifiers }"
         >
           <td>{{ r.position }}</td>
-          <td>{{ nameOf(names, r.entryId) }}</td>
+          <td>
+            {{ nameOf(names, r.entryId) }}
+            <small v-if="teams?.[r.entryId]" class="text-muted" data-test="team-name">({{ teams[r.entryId] }})</small>
+          </td>
           <td class="text-right">{{ r.played }}</td>
           <td class="text-right">{{ r.won }}</td>
           <td class="text-right">{{ r.drawn }}</td>

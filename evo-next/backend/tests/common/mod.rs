@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
+pub mod patches;
 pub mod seed;
 pub mod sixgame;
 pub mod tourney;
@@ -88,6 +89,37 @@ pub async fn send(
     }
     .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
+    let (status, headers) = (res.status(), res.headers().clone());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    Reply {
+        status,
+        headers,
+        body,
+    }
+}
+
+/// Raw-body request (uploads): no JSON assumptions, caller picks the Content-Type.
+pub async fn send_raw(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    body: Vec<u8>,
+    content_type: &str,
+    cookie: Option<&str>,
+) -> Reply {
+    let mut b = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, content_type);
+    if let Some(c) = cookie {
+        b = b.header(header::COOKIE, c);
+    }
+    let res = app
+        .clone()
+        .oneshot(b.body(Body::from(body)).unwrap())
+        .await
+        .unwrap();
     let (status, headers) = (res.status(), res.headers().clone());
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);

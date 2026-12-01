@@ -11,6 +11,8 @@ pub struct TournamentRow {
     pub group_legs: i64,
     pub starts_at: Option<String>,
     pub entry_count: i64,
+    pub patch_id: Option<i64>,
+    pub patch_name: Option<String>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -20,6 +22,8 @@ pub struct EntryRow {
     pub player_name: String,
     pub group_label: Option<String>,
     pub seed: Option<i64>,
+    pub team_index: Option<i64>,
+    pub team_name: Option<String>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]

@@ -79,6 +79,8 @@ export interface TournamentSummary {
   groupLegs: 1 | 2
   startsAt: string | null
   entryCount: number
+  patchId: number | null
+  patchName: string | null
 }
 
 export interface TournamentEntry {
@@ -87,6 +89,8 @@ export interface TournamentEntry {
   playerName: string
   groupLabel: string | null
   seed: number | null
+  teamIndex: number | null
+  teamName: string | null
 }
 
 export interface TournamentMatch {
@@ -145,10 +149,55 @@ export interface NewTournament {
   qualifiersPerGroup: number
   groupLegs: 1 | 2
   startsAt?: string
+  patchId?: number
 }
 
 export interface ScorePayload {
   homeScore: number
   awayScore: number
   penaltiesWinner?: 'home' | 'away'
+}
+
+export interface EntryInput {
+  playerId: number
+  teamIndex: number | null
+}
+
+export type PatchFormat = 'of' | 'csv' | 'json'
+export type TeamKind = 'club' | 'national'
+
+export interface PatchTeam {
+  index: number
+  name: string
+  abbr: string
+  kind: TeamKind
+  renamed: boolean
+}
+
+export interface PatchTeamRename {
+  name: string
+  abbr?: string
+}
+
+export interface PatchSummary {
+  id: number
+  name: string
+  sixPatchHash: string | null
+  importedAt: string
+  teamCount: number
+  playerCount: number
+}
+
+export interface PatchPreview {
+  format: PatchFormat
+  teamCount: number
+  playerCount: number
+  teams: PatchTeam[]
+  warnings: string[]
+}
+
+export interface PatchImportParams {
+  format: PatchFormat
+  name: string
+  sixPatchHash?: string
 }

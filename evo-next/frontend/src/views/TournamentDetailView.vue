@@ -8,13 +8,14 @@ import FixtureList from '@/components/FixtureList.vue'
 import StandingsTable from '@/components/StandingsTable.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useTournamentsStore } from '@/stores/tournaments'
-import { entryNames, nameOf } from '@/utils/tournament'
+import { entryNames, entryTeams, nameOf } from '@/utils/tournament'
 
 const route = useRoute()
 const store = useTournamentsStore()
 const { detail, loading, error } = storeToRefs(store)
 
 const names = computed(() => entryNames(detail.value?.entries ?? []))
+const teams = computed(() => entryTeams(detail.value?.entries ?? []))
 const groupLabels = computed(() => Object.keys(detail.value?.standings ?? {}).sort())
 const groupMatches = (label: string) => (detail.value?.matches ?? []).filter((m) => m.stage === 'group' && m.groupLabel === label)
 const knockout = computed(() => (detail.value?.matches ?? []).filter((m) => m.stage === 'knockout'))
@@ -42,14 +43,14 @@ onMounted(() => store.loadDetail(Number(route.params.id)))
       <div v-for="label in groupLabels" :key="label" class="card" data-test="group">
         <div class="card-header"><h3 class="card-title">Grupo {{ label }}</h3></div>
         <div class="card-body p-0">
-          <StandingsTable :rows="detail.standings[label] ?? []" :names="names" :qualifiers="detail.tournament.qualifiersPerGroup" />
+          <StandingsTable :rows="detail.standings[label] ?? []" :names="names" :teams="teams" :qualifiers="detail.tournament.qualifiersPerGroup" />
         </div>
-        <div class="card-footer"><FixtureList :matches="groupMatches(label)" :names="names" /></div>
+        <div class="card-footer"><FixtureList :matches="groupMatches(label)" :names="names" :teams="teams" /></div>
       </div>
 
       <div v-if="knockout.length" class="card" data-test="knockout">
         <div class="card-header"><h3 class="card-title">Eliminatoria</h3></div>
-        <div class="card-body"><BracketView :matches="knockout" :names="names" /></div>
+        <div class="card-body"><BracketView :matches="knockout" :names="names" :teams="teams" /></div>
       </div>
     </template>
   </div>

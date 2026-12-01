@@ -17,6 +17,8 @@ pub struct TournamentView {
     pub group_legs: i64,
     pub starts_at: Option<String>,
     pub entry_count: i64,
+    pub patch_id: Option<i64>,
+    pub patch_name: Option<String>,
 }
 
 impl From<TournamentRow> for TournamentView {
@@ -30,6 +32,8 @@ impl From<TournamentRow> for TournamentView {
             group_legs: r.group_legs,
             starts_at: r.starts_at,
             entry_count: r.entry_count,
+            patch_id: r.patch_id,
+            patch_name: r.patch_name,
         }
     }
 }
@@ -42,6 +46,8 @@ pub struct EntryView {
     pub player_name: String,
     pub group_label: Option<String>,
     pub seed: Option<i64>,
+    pub team_index: Option<i64>,
+    pub team_name: Option<String>,
 }
 
 impl From<EntryRow> for EntryView {
@@ -52,6 +58,8 @@ impl From<EntryRow> for EntryView {
             player_name: r.player_name,
             group_label: r.group_label.filter(|g| !g.is_empty()),
             seed: r.seed,
+            team_index: r.team_index,
+            team_name: r.team_name,
         }
     }
 }

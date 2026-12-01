@@ -3,15 +3,17 @@ import { onMounted, reactive, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { usePatchesStore } from '@/stores/patches'
 import { useTournamentsStore } from '@/stores/tournaments'
 import { toPayload, validateTournamentForm, type FormErrors, type TournamentFormInput } from '@/utils/tournamentForm'
 
 const store = useTournamentsStore()
 const { list, loading, error } = storeToRefs(store)
+const patches = usePatchesStore()
 
 const showForm = ref(false)
 const errors = ref<FormErrors>({})
-const form = reactive<TournamentFormInput>({ name: '', numGroups: 2, qualifiersPerGroup: 2, groupLegs: 1, startsAt: '' })
+const form = reactive<TournamentFormInput>({ name: '', numGroups: 2, qualifiersPerGroup: 2, groupLegs: 1, startsAt: '', patchId: null })
 
 async function submit(): Promise<void> {
   errors.value = validateTournamentForm(form)
@@ -26,7 +28,10 @@ async function onDelete(id: number): Promise<void> {
   if (window.confirm('Eliminar este torneo borrador?')) await store.remove(id)
 }
 
-onMounted(() => store.loadList())
+onMounted(() => {
+  store.loadList()
+  patches.load()
+})
 </script>
 
 <template>
@@ -70,17 +75,25 @@ onMounted(() => store.loadList())
             <input id="t-start" v-model="form.startsAt" type="datetime-local" class="form-control" />
           </div>
         </div>
+        <div class="form-group">
+          <label for="t-patch">Parche (opcional)</label>
+          <select id="t-patch" v-model="form.patchId" class="form-control" data-test="patch">
+            <option :value="null">Sin parche</option>
+            <option v-for="p in patches.list" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+        </div>
         <button type="submit" class="btn btn-success" data-test="submit" :disabled="loading">Crear</button>
       </form>
 
       <div class="card-body p-0">
         <div v-if="list.length" class="table-responsive">
           <table class="table table-hover mb-0">
-            <thead><tr><th>Nombre</th><th>Estado</th><th class="text-right">Jugadores</th><th /></tr></thead>
+            <thead><tr><th>Nombre</th><th>Estado</th><th>Parche</th><th class="text-right">Jugadores</th><th /></tr></thead>
             <tbody>
               <tr v-for="t in list" :key="t.id" data-test="tournament-row">
                 <td>{{ t.name }}</td>
                 <td><StatusBadge :status="t.status" /></td>
+                <td class="text-muted">{{ t.patchName ?? '-' }}</td>
                 <td class="text-right">{{ t.entryCount }}</td>
                 <td class="text-right">
                   <RouterLink :to="`/admin/tournaments/${t.id}`" class="btn btn-sm btn-outline-primary">Gestionar</RouterLink>

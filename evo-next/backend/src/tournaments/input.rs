@@ -7,7 +7,6 @@ use super::time::parse_iso_epoch;
 use crate::error::AppError;
 
 const MAX_SCORE: i64 = 99;
-const MAX_ENTRIES: usize = 256;
 
 fn invalid(msg: &str) -> AppError {
     AppError::Unprocessable(msg.to_string())
@@ -21,6 +20,7 @@ pub struct NewTournamentBody {
     pub qualifiers_per_group: i64,
     pub group_legs: i64,
     pub starts_at: Option<String>,
+    pub patch_id: Option<i64>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -30,6 +30,7 @@ pub struct ValidNewTournament {
     pub qualifiers_per_group: i64,
     pub group_legs: i64,
     pub starts_at_epoch: Option<i64>,
+    pub patch_id: Option<i64>,
 }
 
 pub fn validate_new(b: NewTournamentBody) -> Result<ValidNewTournament, AppError> {
@@ -55,37 +56,17 @@ pub fn validate_new(b: NewTournamentBody) -> Result<ValidNewTournament, AppError
             Some(parse_iso_epoch(raw).ok_or_else(|| invalid("startsAt is not a valid ISO date"))?)
         }
     };
+    if b.patch_id.is_some_and(|p| p < 1) {
+        return Err(invalid("patchId must be a positive integer"));
+    }
     Ok(ValidNewTournament {
         name,
         num_groups: b.num_groups,
         qualifiers_per_group: b.qualifiers_per_group,
         group_legs: b.group_legs,
         starts_at_epoch,
+        patch_id: b.patch_id,
     })
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EntriesBody {
-    pub player_ids: Vec<i64>,
-}
-
-pub fn validate_entries(b: EntriesBody) -> Result<Vec<i32>, AppError> {
-    if b.player_ids.len() > MAX_ENTRIES {
-        return Err(invalid("too many players"));
-    }
-    let mut ids = Vec::with_capacity(b.player_ids.len());
-    for raw in b.player_ids {
-        let id = i32::try_from(raw)
-            .ok()
-            .filter(|v| *v > 0)
-            .ok_or_else(|| invalid("playerIds contains an invalid id"))?;
-        if ids.contains(&id) {
-            return Err(invalid("playerIds contains duplicates"));
-        }
-        ids.push(id);
-    }
-    Ok(ids)
 }
 
 #[derive(Debug, Deserialize)]
@@ -167,6 +148,7 @@ mod tests {
             qualifiers_per_group: 2,
             group_legs: 1,
             starts_at: None,
+            patch_id: None,
         }
     }
 
@@ -192,23 +174,12 @@ mod tests {
                 b.qualifiers_per_group = 1;
             }),
             Box::new(|b| b.starts_at = Some("soon".into())),
+            Box::new(|b| b.patch_id = Some(0)),
         ];
         for mutate in cases {
             let mut b = body();
             mutate(&mut b);
             assert!(matches!(validate_new(b), Err(AppError::Unprocessable(_))));
-        }
-    }
-
-    #[test]
-    fn entries_reject_duplicates_and_bad_ids() {
-        let ok = validate_entries(EntriesBody {
-            player_ids: vec![3, 1, 2],
-        })
-        .unwrap();
-        assert_eq!(ok, vec![3, 1, 2]);
-        for bad in [vec![1, 1], vec![0], vec![-4], vec![i64::MAX]] {
-            assert!(validate_entries(EntriesBody { player_ids: bad }).is_err());
         }
     }
 

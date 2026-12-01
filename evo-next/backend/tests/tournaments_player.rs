@@ -50,6 +50,8 @@ async fn list_is_newest_first_with_entry_counts() {
             "id",
             "name",
             "numGroups",
+            "patchId",
+            "patchName",
             "qualifiersPerGroup",
             "startsAt",
             "status"
@@ -71,7 +73,15 @@ async fn detail_has_the_contract_shape() {
     );
     assert_eq!(
         keys(&d["entries"][0]),
-        vec!["groupLabel", "id", "playerId", "playerName", "seed"]
+        vec![
+            "groupLabel",
+            "id",
+            "playerId",
+            "playerName",
+            "seed",
+            "teamIndex",
+            "teamName"
+        ]
     );
     assert_eq!(
         keys(&d["matches"][0]),

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiDelete, apiGet, apiPost, apiPut, setUnauthorizedHandler } from '@/api/client'
+import { ApiError, apiDelete, apiGet, apiPost, apiPostRaw, apiPut, setUnauthorizedHandler } from '@/api/client'
 
 function mockFetch(status: number, body: unknown, contentType = 'application/json') {
   const fn = vi.fn().mockResolvedValue(
@@ -60,6 +60,27 @@ describe('api client', () => {
     const hook = vi.fn()
     setUnauthorizedHandler(hook)
     await expect(apiGet('/api/x')).rejects.toBeInstanceOf(ApiError)
+    expect(hook).toHaveBeenCalledOnce()
+  })
+})
+
+describe('apiPostRaw', () => {
+  it('sends the bytes untouched as octet-stream with only defined query params', async () => {
+    const fetchMock = mockFetch(201, { ok: true, data: { id: 1 } })
+    const body = new Uint8Array([1, 2, 3]).buffer
+    await expect(apiPostRaw('/api/p', body, { format: 'of', name: 'My patch', hash: undefined })).resolves.toEqual({ id: 1 })
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/p?format=of&name=My+patch')
+    expect(init.body).toBe(body)
+    expect(init.method).toBe('POST')
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/octet-stream')
+  })
+
+  it('maps problems to ApiError and fires the 401 hook', async () => {
+    mockFetch(401, { type: 'about:blank', title: 'Unauthorized', status: 401, detail: 'no' }, 'application/problem+json')
+    const hook = vi.fn()
+    setUnauthorizedHandler(hook)
+    await expect(apiPostRaw('/api/p', new Blob(['x']))).rejects.toBeInstanceOf(ApiError)
     expect(hook).toHaveBeenCalledOnce()
   })
 })

@@ -6,6 +6,7 @@ export interface TournamentFormInput {
   qualifiersPerGroup: number
   groupLegs: 1 | 2
   startsAt: string
+  patchId: number | null
 }
 
 export type FormErrors = Partial<Record<'name' | 'numGroups' | 'qualifiersPerGroup', string>>
@@ -31,5 +32,6 @@ export function toPayload(f: TournamentFormInput): NewTournament {
     groupLegs: f.groupLegs,
   }
   if (f.startsAt) body.startsAt = new Date(f.startsAt).toISOString()
+  if (f.patchId !== null) body.patchId = f.patchId
   return body
 }

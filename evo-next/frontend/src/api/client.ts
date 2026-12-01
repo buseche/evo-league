@@ -43,13 +43,7 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError({ type: 'about:blank', title: res.statusText || 'Request failed', status: res.status })
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  const init: RequestInit = { method, credentials: 'same-origin', headers }
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json'
-    init.body = JSON.stringify(body)
-  }
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, init)
@@ -62,6 +56,25 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   const json = (await readJson(res)) as Envelope<T> | undefined
   return json?.data as T
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  const init: RequestInit = { method, credentials: 'same-origin', headers }
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    init.body = JSON.stringify(body)
+  }
+  return send<T>(path, init)
+}
+
+// Uploads send the file bytes untouched; metadata travels in the query string.
+export function apiPostRaw<T>(path: string, body: ArrayBuffer | Blob, query: Record<string, string | undefined> = {}): Promise<T> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') params.set(k, v)
+  const qs = params.toString()
+  const headers = { Accept: 'application/json', 'Content-Type': 'application/octet-stream' }
+  return send<T>(qs ? `${path}?${qs}` : path, { method: 'POST', credentials: 'same-origin', headers, body })
 }
 
 export const apiGet = <T>(path: string) => request<T>('GET', path)

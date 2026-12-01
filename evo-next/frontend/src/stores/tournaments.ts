@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api/client'
 import * as api from '@/api/tournaments'
-import type { MyTournament, NewTournament, ScorePayload, TournamentDetail, TournamentSummary } from '@/api/types'
+import type { EntryInput, MyTournament, NewTournament, ScorePayload, TournamentDetail, TournamentSummary } from '@/api/types'
 
 export const useTournamentsStore = defineStore('tournaments', () => {
   const list = ref<TournamentSummary[]>([])
@@ -55,9 +55,9 @@ export const useTournamentsStore = defineStore('tournaments', () => {
     })
 
   // Entries and draw responses are not guaranteed to be a detail, so refetch.
-  const saveEntries = (id: number, playerIds: number[]) =>
+  const saveEntries = (id: number, entries: EntryInput[]) =>
     run(async () => {
-      await api.setEntries(id, playerIds)
+      await api.setEntries(id, entries)
       detail.value = await api.fetchTournament(id)
     })
 

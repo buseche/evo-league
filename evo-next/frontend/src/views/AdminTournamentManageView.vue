@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { fetchPatchTeams } from '@/api/patches'
 import { useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import type { AdminPlayer, ScorePayload, TournamentMatch } from '@/api/types'
+import type { AdminPlayer, EntryInput, PatchTeam, ScorePayload, TournamentMatch } from '@/api/types'
 import PlayerPicker from '@/components/PlayerPicker.vue'
 import ScoreEditor from '@/components/ScoreEditor.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import TeamSelect from '@/components/TeamSelect.vue'
 import { useTournamentsStore } from '@/stores/tournaments'
 import { entryNames, groupByRound } from '@/utils/tournament'
 
@@ -15,6 +17,9 @@ const store = useTournamentsStore()
 const { detail, loading, error } = storeToRefs(store)
 
 const selected = ref<AdminPlayer[]>([])
+// playerId -> teamIndex; only meaningful when the tournament has a patch.
+const teamByPlayer = ref<Record<number, number | null>>({})
+const patchTeams = ref<PatchTeam[]>([])
 
 const t = computed(() => detail.value?.tournament ?? null)
 const names = computed(() => entryNames(detail.value?.entries ?? []))
@@ -30,19 +35,43 @@ watch(
   () => detail.value?.entries,
   (entries) => {
     if (detail.value?.tournament.status !== 'draft' || !entries) return
-    selected.value = [...entries].sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0)).map((e) => ({ id: e.playerId, name: e.playerName }))
+    const sorted = [...entries].sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0))
+    selected.value = sorted.map((e) => ({ id: e.playerId, name: e.playerName }))
+    teamByPlayer.value = Object.fromEntries(sorted.map((e) => [e.playerId, e.teamIndex]))
   },
   { immediate: true },
 )
 
-const ids = () => selected.value.map((p) => p.id)
+const hasPatch = computed(() => t.value?.patchId != null)
+const entries = (): EntryInput[] =>
+  selected.value.map((p) => ({ playerId: p.id, teamIndex: hasPatch.value ? (teamByPlayer.value[p.id] ?? null) : null }))
+const usedTeamsExcept = (playerId: number): number[] =>
+  Object.entries(teamByPlayer.value).filter(([pid, idx]) => Number(pid) !== playerId && idx != null).map(([, idx]) => idx as number)
+const setTeam = (playerId: number, index: number | null) => {
+  teamByPlayer.value = { ...teamByPlayer.value, [playerId]: index }
+}
+
+// Teams load once the detail reveals which patch the tournament uses.
+watch(
+  () => t.value?.patchId,
+  async (patchId) => {
+    if (patchId == null) return
+    try {
+      patchTeams.value = await fetchPatchTeams(patchId)
+    } catch {
+      patchTeams.value = []
+      store.error = 'No se pudieron cargar los equipos del parche'
+    }
+  },
+  { immediate: true },
+)
 
 async function draw(mode: 'random' | 'seeded'): Promise<void> {
   // Entries must be persisted first so the draw (and seed order) uses the picker state.
-  if (await store.saveEntries(id, ids())) await store.draw(id, mode)
+  if (await store.saveEntries(id, entries())) await store.draw(id, mode)
 }
 
-const saveEntries = () => store.saveEntries(id, ids())
+const saveEntries = () => store.saveEntries(id, entries())
 const onSave = (m: TournamentMatch, p: ScorePayload) => store.saveScore(id, m.id, p)
 
 onMounted(() => store.loadDetail(id))
@@ -58,7 +87,11 @@ onMounted(() => store.loadDetail(id))
 
       <div v-if="t.status === 'draft'" class="card" data-test="panel-draft">
         <div class="card-header"><h3 class="card-title">Jugadores</h3></div>
-        <div class="card-body"><PlayerPicker v-model:selected="selected" /></div>
+        <div class="card-body"><PlayerPicker v-model:selected="selected">
+            <template v-if="hasPatch" #row="{ player }">
+              <TeamSelect :teams="patchTeams" :model-value="teamByPlayer[player.id] ?? null" :used-indexes="usedTeamsExcept(player.id)" @update:model-value="setTeam(player.id, $event)" />
+            </template>
+          </PlayerPicker></div>
         <div class="card-footer">
           <button type="button" class="btn btn-secondary mr-2" :disabled="loading" data-test="save-entries" @click="saveEntries">Guardar lista</button>
           <button type="button" class="btn btn-primary mr-2" :disabled="!canDraw || loading" data-test="draw-random" @click="draw('random')">Sortear (aleatorio)</button>

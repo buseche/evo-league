@@ -23,7 +23,10 @@ pub fn api_router() -> Router<AppState> {
             crate::players::router().merge(crate::tournaments::me_router()),
         )
         .nest("/tournaments", crate::tournaments::router())
-        .nest("/admin", crate::tournaments::admin_routes::router())
+        .nest(
+            "/admin",
+            crate::tournaments::admin_routes::router().merge(crate::patches::router()),
+        )
         .fallback(api_not_found)
 }
 

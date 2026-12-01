@@ -10,7 +10,9 @@ const TOURNAMENT_SELECT: &str = "SELECT CAST(t.id AS SIGNED) AS id, t.name AS na
      CAST(t.group_legs AS SIGNED) AS group_legs, \
      DATE_FORMAT(t.starts_at, '%Y-%m-%dT%H:%i:%sZ') AS starts_at, \
      (SELECT CAST(COUNT(*) AS SIGNED) FROM evo_tournament_entries e WHERE e.tournament_id = t.id) \
-       AS entry_count \
+       AS entry_count, \
+     CAST(t.patch_id AS SIGNED) AS patch_id, \
+     (SELECT p.name FROM evo_patches p WHERE p.id = t.patch_id) AS patch_name \
      FROM evo_tournaments t";
 
 pub struct NewTournament<'a> {
@@ -19,6 +21,7 @@ pub struct NewTournament<'a> {
     pub qualifiers_per_group: i64,
     pub group_legs: i64,
     pub starts_at_epoch: Option<i64>,
+    pub patch_id: Option<i64>,
     pub created_by: i32,
 }
 
@@ -30,8 +33,9 @@ pub async fn insert_tournament(
 ) -> Result<i64, sqlx::Error> {
     let res = sqlx::query(
         "INSERT INTO evo_tournaments (name, num_groups, qualifiers_per_group, group_legs, \
-         starts_at, created_by, created_at) VALUES (?, ?, ?, ?, \
-         IF(? IS NULL, NULL, DATE_ADD('1970-01-01 00:00:00', INTERVAL ? SECOND)), ?, UTC_TIMESTAMP())",
+         starts_at, patch_id, created_by, created_at) VALUES (?, ?, ?, ?, \
+         IF(? IS NULL, NULL, DATE_ADD('1970-01-01 00:00:00', INTERVAL ? SECOND)), ?, ?, \
+         UTC_TIMESTAMP())",
     )
     .bind(t.name)
     .bind(t.num_groups)
@@ -39,6 +43,7 @@ pub async fn insert_tournament(
     .bind(t.group_legs)
     .bind(t.starts_at_epoch)
     .bind(t.starts_at_epoch)
+    .bind(t.patch_id)
     .bind(t.created_by)
     .execute(conn)
     .await?;
@@ -116,8 +121,11 @@ pub async fn list_entries(
 ) -> Result<Vec<EntryRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT CAST(e.id AS SIGNED) AS id, CAST(e.player_id AS SIGNED) AS player_id, \
-         p.name AS player_name, e.group_label AS group_label, CAST(e.seed AS SIGNED) AS seed \
+         p.name AS player_name, e.group_label AS group_label, CAST(e.seed AS SIGNED) AS seed, \
+         CAST(e.team_index AS SIGNED) AS team_index, pt.name AS team_name \
          FROM evo_tournament_entries e JOIN weblm_players p ON p.player_id = e.player_id \
+         JOIN evo_tournaments t ON t.id = e.tournament_id \
+         LEFT JOIN evo_patch_teams pt ON pt.patch_id = t.patch_id AND pt.team_index = e.team_index \
          WHERE e.tournament_id = ? ORDER BY e.seed IS NULL, e.seed, e.id",
     )
     .bind(tournament_id)
@@ -140,13 +148,16 @@ pub async fn insert_entry(
     conn: &mut MySqlConnection,
     tournament_id: i64,
     player_id: i32,
+    team_index: Option<i32>,
     seed: i64,
 ) -> Result<i64, sqlx::Error> {
     let res = sqlx::query(
-        "INSERT INTO evo_tournament_entries (tournament_id, player_id, seed) VALUES (?, ?, ?)",
+        "INSERT INTO evo_tournament_entries (tournament_id, player_id, team_index, seed) \
+         VALUES (?, ?, ?, ?)",
     )
     .bind(tournament_id)
     .bind(player_id)
+    .bind(team_index)
     .bind(seed)
     .execute(conn)
     .await?;

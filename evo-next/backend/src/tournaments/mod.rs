@@ -3,6 +3,8 @@ pub mod admin_service;
 pub mod bracket_state;
 pub mod detail;
 pub mod engine;
+pub mod entries_input;
+pub mod entry_teams;
 pub mod errors;
 pub mod input;
 pub mod linker;

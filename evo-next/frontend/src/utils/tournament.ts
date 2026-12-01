@@ -11,6 +11,11 @@ export function entryNames(entries: TournamentEntry[]): Record<number, string> {
   return Object.fromEntries(entries.map((e) => [e.id, e.playerName]))
 }
 
+// Only entries with a team appear, so the UI can skip the suffix by key lookup.
+export function entryTeams(entries: TournamentEntry[]): Record<number, string> {
+  return Object.fromEntries(entries.filter((e) => e.teamName).map((e) => [e.id, e.teamName as string]))
+}
+
 export function nameOf(names: Record<number, string>, id: number | null): string {
   return id === null ? 'Por definir' : (names[id] ?? `#${id}`)
 }

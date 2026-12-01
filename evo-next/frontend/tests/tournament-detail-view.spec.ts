@@ -34,6 +34,17 @@ describe('TournamentDetailView', () => {
     expect(w.find('[data-test="champion"]').exists()).toBe(false)
   })
 
+  it('shows team names next to players when present, and nothing otherwise', async () => {
+    const d = detailFixture()
+    d.entries[0] = { ...d.entries[0]!, teamIndex: 0, teamName: 'BRA' }
+    let w = await mountAt(TournamentDetailView, '/tournaments/7', d)
+    const labels = w.findAll('[data-test="team-name"]').map((n) => n.text())
+    expect(labels.length).toBeGreaterThanOrEqual(3)
+    expect(new Set(labels)).toEqual(new Set(['(BRA)']))
+    w = await mountAt(TournamentDetailView, '/tournaments/7', detailFixture())
+    expect(w.find('[data-test="team-name"]').exists()).toBe(false)
+  })
+
   it('shows the champion banner', async () => {
     const w = await mountAt(TournamentDetailView, '/tournaments/7', detailFixture({ champion: 1 }))
     expect(w.find('[data-test="champion"]').text()).toContain('P1')

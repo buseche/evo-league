@@ -4,6 +4,7 @@ pub mod db;
 pub mod envelope;
 pub mod error;
 pub mod json;
+pub mod patches;
 pub mod players;
 pub mod routes;
 pub mod state;

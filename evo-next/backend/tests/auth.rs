@@ -43,6 +43,51 @@ async fn login(c: &Ctx, name: &str, password: &str) -> Reply {
 }
 
 #[tokio::test]
+async fn short_pes6_password_registers_and_is_found_by_sixserver_query() {
+    let Some(c) = ctx(true, true).await else {
+        return;
+    };
+    // Unique per run so repeated runs against the same DB do not collide.
+    let name = unique_name();
+    let r = register(&c, &name, "pes2006").await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let expected = evo_next::auth::hash6::compute_hash6(SERIAL, &name, "pes2006").unwrap();
+    let row: (i32, String, String, String) = sqlx::query_as(
+        "SELECT player_id,name,serial6,hash6 FROM weblm_players WHERE approved=\"yes\" AND hash6 = ?",
+    )
+    .bind(&expected)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (row.1.as_str(), row.3.as_str()),
+        (name.as_str(), expected.as_str())
+    );
+    assert_eq!(login(&c, &name, "pes2006").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn change_password_accepts_short_new_password() {
+    let Some(c) = ctx(true, true).await else {
+        return;
+    };
+    let name = unique_name();
+    register(&c, &name, PASSWORD).await;
+    let s = login(&c, &name, PASSWORD).await.cookie_pair();
+    let body = json!({"currentPassword": PASSWORD, "newPassword": "pes2006"});
+    let r = send(
+        &c.app,
+        "POST",
+        "/api/auth/change-password",
+        Some(body),
+        Some(&s),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(login(&c, &name, "pes2006").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn register_is_visible_to_sixserver_login_query() {
     let Some(c) = ctx(true, true).await else {
         return;
@@ -390,7 +435,7 @@ async fn validation_and_content_type_errors() {
     };
     let bad = [
         json!({"name": "bad name", "password": PASSWORD, "serial": SERIAL}),
-        json!({"name": unique_name(), "password": "short", "serial": SERIAL}),
+        json!({"name": unique_name(), "password": "", "serial": SERIAL}),
         json!({"name": unique_name(), "password": PASSWORD, "serial": "123"}),
         json!({"name": unique_name(), "password": PASSWORD, "serial": SERIAL, "email": "nope"}),
         json!({"name": unique_name()}),

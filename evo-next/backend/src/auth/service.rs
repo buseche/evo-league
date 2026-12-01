@@ -8,7 +8,8 @@ use crate::error::AppError;
 pub const BCRYPT_COST: u32 = 10;
 const MAX_NAME_LEN: usize = 20;
 const MAX_EMAIL_LEN: usize = 50;
-const MIN_PASSWORD_BYTES: usize = 8;
+// Same password the player types in PES6 and the legacy site had no minimum: only reject empty.
+const MIN_PASSWORD_BYTES: usize = 1;
 /// bcrypt silently ignores bytes past 72, so longer inputs would be a false sense of entropy.
 const MAX_PASSWORD_BYTES: usize = 72;
 
@@ -30,7 +31,7 @@ pub fn validate_password(password: &str) -> Result<(), AppError> {
     let len = password.len();
     if !(MIN_PASSWORD_BYTES..=MAX_PASSWORD_BYTES).contains(&len) || password.contains('\0') {
         return Err(AppError::Unprocessable(
-            "password must be 8-72 bytes and contain no NUL".into(),
+            "password must be 1-72 bytes and contain no NUL".into(),
         ));
     }
     Ok(())
@@ -131,7 +132,10 @@ mod tests {
     fn password_rules_are_byte_based() {
         assert!(validate_password("12345678").is_ok());
         assert!(validate_password(&"a".repeat(72)).is_ok());
-        assert!(validate_password("1234567").is_err());
+        // Same password the player types in PES6; the legacy site had no minimum.
+        assert!(validate_password("pes2006").is_ok());
+        assert!(validate_password("a").is_ok());
+        assert!(validate_password("").is_err());
         assert!(validate_password(&"a".repeat(73)).is_err());
         // 37 two-byte chars = 74 bytes: short in chars, over the bcrypt limit in bytes.
         assert!(validate_password(&"\u{f1}".repeat(37)).is_err());

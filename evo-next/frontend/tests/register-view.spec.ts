@@ -47,6 +47,31 @@ describe('RegisterView', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('blocks an empty password but accepts a short one like pes2006', async () => {
+    const w = await mountView()
+    await fill(w, { ...good, password: '', confirm: '' })
+    await w.get('form').trigger('submit')
+    expect(w.text()).toContain('Ingresa una contraseña')
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, data: { id: 2, name: 'ike', approved: false } }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    await fill(w, { password: 'pes2006', confirm: 'pes2006' })
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string)
+    expect(body.password).toBe('pes2006')
+  })
+
+  it('hints that the password is the same one used in PES6', async () => {
+    const w = await mountView()
+    expect(w.text()).toContain('Es la misma clave que usas en PES6 (Usuario-clave).')
+  })
+
   it('shows an error and sends nothing for a bad serial', async () => {
     const w = await mountView()
     await fill(w, { ...good, serial: 'ABCD-1234' })

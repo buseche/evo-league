@@ -21,7 +21,8 @@ function validate(): string {
   if (!/^[A-Za-z0-9_.-]{1,20}$/.test(name.value)) {
     return 'El usuario debe tener 1-20 caracteres (letras, números, _ . -)'
   }
-  if (password.value.length < 8) return 'La contraseña debe tener al menos 8 caracteres'
+  if (!password.value) return 'Ingresa una contraseña'
+  if (new TextEncoder().encode(password.value).length > 72) return 'La contraseña no puede superar 72 bytes'
   if (password.value !== confirm.value) return 'Las contraseñas no coinciden'
   if (!isValidSerial(serial.value)) return 'El serial debe tener 20 caracteres alfanuméricos'
   return ''
@@ -62,7 +63,8 @@ async function onSubmit(): Promise<void> {
       <input id="name" v-model="name" type="text" class="form-control" placeholder="Usuario" autocomplete="username" maxlength="20">
     </div>
     <div class="form-group">
-      <input id="password" v-model="password" type="password" class="form-control" placeholder="Contraseña (mínimo 8)" autocomplete="new-password">
+      <input id="password" v-model="password" type="password" class="form-control" placeholder="Contraseña" autocomplete="new-password">
+      <small class="form-text text-muted">Es la misma clave que usas en PES6 (Usuario-clave).</small>
     </div>
     <div class="form-group">
       <input id="confirm" v-model="confirm" type="password" class="form-control" placeholder="Repite la contraseña" autocomplete="new-password">

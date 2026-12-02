@@ -16,6 +16,10 @@ export function entryTeams(entries: TournamentEntry[]): Record<number, string> {
   return Object.fromEntries(entries.filter((e) => e.teamName).map((e) => [e.id, e.teamName as string]))
 }
 
+export function entryPlayerIds(entries: TournamentEntry[]): Record<number, number> {
+  return Object.fromEntries(entries.map((e) => [e.id, e.playerId]))
+}
+
 export function nameOf(names: Record<number, string>, id: number | null): string {
   return id === null ? 'Por definir' : (names[id] ?? `#${id}`)
 }

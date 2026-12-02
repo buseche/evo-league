@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { StandingRow } from '@/api/types'
 import { nameOf } from '@/utils/tournament'
+import PlayerLink from './PlayerLink.vue'
 
-defineProps<{ rows: StandingRow[]; names: Record<number, string>; qualifiers: number; teams?: Record<number, string> }>()
+defineProps<{ rows: StandingRow[]; names: Record<number, string>; qualifiers: number; teams?: Record<number, string>; playerIds?: Record<number, number> }>()
 </script>
 
 <template>
@@ -24,7 +25,7 @@ defineProps<{ rows: StandingRow[]; names: Record<number, string>; qualifiers: nu
         >
           <td>{{ r.position }}</td>
           <td>
-            {{ nameOf(names, r.entryId) }}
+            <PlayerLink :name="nameOf(names, r.entryId)" :player-id="playerIds?.[r.entryId]" />
             <small v-if="teams?.[r.entryId]" class="text-muted" data-test="team-name">({{ teams[r.entryId] }})</small>
           </td>
           <td class="text-right">{{ r.played }}</td>

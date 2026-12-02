@@ -33,14 +33,14 @@ function stubApi(profile: OwnerProfile, overrides: Record<string, Handler> = {})
   return f
 }
 
-async function mountView(profile: OwnerProfile, overrides: Record<string, Handler> = {}) {
+async function mountView(profile: OwnerProfile, overrides: Record<string, Handler> = {}, attach = false) {
   const f = stubApi(profile, overrides)
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore().user = { id: 5, name: 'ike', isAdmin: false, roles: [], permissions: [] }
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/me/profile', component: MyProfileView }, { path: '/players/:id', component: MyProfileView }] })
   await router.push('/me/profile')
-  const w = mount(MyProfileView, { global: { plugins: [pinia, router] } })
+  const w = mount(MyProfileView, { global: { plugins: [pinia, router] }, attachTo: attach ? document.body : undefined })
   await flushPromises()
   return { w, f }
 }
@@ -141,6 +141,46 @@ describe('MyProfileView form', () => {
   it('shows a load error', async () => {
     const { w } = await mountView(ownerProfile(), { 'GET /api/me/profile': () => problem(500, 'boom') })
     expect(w.find('[data-test="error"]').text()).toContain('boom')
+  })
+})
+
+describe('MyProfileView accessibility', () => {
+  it('names the team selects and filters', async () => {
+    const { w } = await mountView(ownerProfile())
+    expect(w.findAll('[data-test="team"]').map((e) => e.attributes('aria-label'))).toEqual(['Equipo favorito 1', 'Equipo favorito 2'])
+    expect(w.findAll('[data-test="team-filter"]').map((e) => e.attributes('aria-label'))).toEqual(['Filtrar Equipo favorito 1', 'Filtrar Equipo favorito 2'])
+  })
+
+  it('links invalid fields to their error and focuses the first invalid one on submit', async () => {
+    const { w } = await mountView(ownerProfile(), {}, true)
+    await w.find('[data-test="alias"]').setValue('a<b')
+    await w.find('[data-test="message"]').setValue('x'.repeat(41))
+    await w.find('form[data-test="profile-form"]').trigger('submit')
+    await flushPromises()
+    const alias = w.find('[data-test="alias"]')
+    expect(alias.attributes('aria-invalid')).toBe('true')
+    const errId = alias.attributes('aria-describedby') ?? ''
+    expect(w.find(`#${errId}`).text()).toBe(w.find('[data-test="err-alias"]').text())
+    expect(w.find('[data-test="message"]').attributes('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(alias.element)
+    expect(w.find('[data-test="country"]').attributes('aria-invalid')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('announces a save error as an alert and focuses it', async () => {
+    const { w } = await mountView(ownerProfile(), { 'PUT /api/me/profile': () => problem(422, 'alias must not contain emoji') }, true)
+    await w.find('form[data-test="profile-form"]').trigger('submit')
+    await flushPromises()
+    const alert = w.find('[data-test="save-error"]')
+    expect(alert.attributes('role')).toBe('alert')
+    expect(document.activeElement).toBe(alert.element)
+    w.unmount()
+  })
+
+  it('announces avatar errors as an alert', async () => {
+    const { w } = await mountView(ownerProfile())
+    await pick(w, 'image/webp')
+    expect(w.find('[data-test="avatar-error"]').attributes('role')).toBe('alert')
   })
 })
 

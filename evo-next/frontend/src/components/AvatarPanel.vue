@@ -61,7 +61,7 @@ onBeforeUnmount(clearPick)
       <div class="form-group">
         <label for="avatar-file">Imagen (PNG, JPG o GIF, máx. 512 KB)</label>
         <input id="avatar-file" ref="input" type="file" accept="image/png,image/jpeg,image/gif" class="form-control-file" data-test="avatar-file" @change="onFile" />
-        <div v-if="shownError" class="text-danger small" data-test="avatar-error">{{ shownError }}</div>
+        <div v-if="shownError" class="text-danger small" role="alert" data-test="avatar-error">{{ shownError }}</div>
       </div>
       <button type="button" class="btn btn-success mr-2" :disabled="!file || avatarBusy" data-test="avatar-upload" @click="upload">
         {{ me?.avatarUrl ? 'Reemplazar avatar' : 'Subir avatar' }}

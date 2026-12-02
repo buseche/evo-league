@@ -100,7 +100,7 @@ onMounted(() => store.loadDetail(id))
         <div class="card-header"><h3 class="card-title">Jugadores</h3></div>
         <div class="card-body"><PlayerPicker v-model:selected="selected">
             <template v-if="hasPatch" #row="{ player }">
-              <TeamSelect :teams="patchTeams" :model-value="teamByPlayer[player.id] ?? null" :used-indexes="usedTeamsExcept(player.id)" @update:model-value="setTeam(player.id, $event)" />
+              <TeamSelect :label="`Equipo de ${player.name}`" :teams="patchTeams" :model-value="teamByPlayer[player.id] ?? null" :used-indexes="usedTeamsExcept(player.id)" @update:model-value="setTeam(player.id, $event)" />
             </template>
           </PlayerPicker></div>
         <div class="card-footer">

@@ -46,9 +46,90 @@ describe('AdminTournamentsView form', () => {
     await flushPromises()
     const call = f.mock.calls.find((c) => c[1]?.method === 'POST')!
     expect(call[0]).toBe('/api/admin/tournaments')
-    expect(JSON.parse(call[1].body)).toEqual({ name: 'Copa Evo', numGroups: 2, qualifiersPerGroup: 2, groupLegs: 1 })
+    expect(JSON.parse(call[1].body)).toEqual({
+      name: 'Copa Evo', numGroups: 2, qualifiersPerGroup: 2, groupLegs: 1,
+      finalFormat: 'knockout', knockoutLegs: 1, finalLegs: 1, thirdPlace: false,
+    })
     expect(w.findAll('[data-test="tournament-row"]')).toHaveLength(1)
     expect(notify.success).toHaveBeenCalledWith('Torneo creado')
+  })
+
+  describe('format selector', () => {
+    const post = (f: ReturnType<typeof vi.fn>) => JSON.parse(f.mock.calls.find((c) => c[1]?.method === 'POST')![1].body)
+    const okFetch = () => vi.fn().mockImplementation((_u: string, init?: RequestInit) =>
+      Promise.resolve(jsonResponse(init?.method === 'POST' ? detailFixture().tournament : [])))
+
+    it('shows groups and knockout fields by default and hides league-only ones', async () => {
+      const w = await mountView(okFetch())
+      expect(w.find('[data-test="num-groups"]').exists()).toBe(true)
+      expect(w.find('[data-test="knockout-legs"]').exists()).toBe(true)
+      expect(w.find('[data-test="final-legs"]').exists()).toBe(true)
+      expect(w.find('[data-test="third-place"]').exists()).toBe(true)
+      expect(w.find('[data-test="final-league-legs"]').exists()).toBe(false)
+      expect(w.findAll('[data-test="final-format"] option').map((o) => o.text())).toEqual(['Eliminatoria', 'Liguilla final'])
+    })
+
+    it('league format hides the group count and offers no final phase', async () => {
+      const w = await mountView(okFetch())
+      await w.find('[data-test="format"]').setValue('league')
+      expect(w.find('[data-test="num-groups"]').exists()).toBe(false)
+      expect(w.findAll('[data-test="final-format"] option')).toHaveLength(3)
+      await w.find('[data-test="final-format"]').setValue('none')
+      expect(w.find('[data-test="qualifiers"]').exists()).toBe(false)
+      expect(w.find('[data-test="knockout-legs"]').exists()).toBe(false)
+      expect(w.find('[data-test="third-place"]').exists()).toBe(false)
+    })
+
+    it('final league shows only its own legs field', async () => {
+      const w = await mountView(okFetch())
+      await w.find('[data-test="final-format"]').setValue('league')
+      expect(w.find('[data-test="final-league-legs"]').exists()).toBe(true)
+      expect(w.find('[data-test="knockout-legs"]').exists()).toBe(false)
+      expect(w.find('[data-test="third-place"]').exists()).toBe(false)
+    })
+
+    it('going back to groups drops the no-final option', async () => {
+      const w = await mountView(okFetch())
+      await w.find('[data-test="format"]').setValue('league')
+      await w.find('[data-test="final-format"]').setValue('none')
+      await w.find('[data-test="format"]').setValue('groups')
+      expect((w.find('[data-test="final-format"]').element as HTMLSelectElement).value).toBe('knockout')
+    })
+
+    it('blocks third place with fewer than 4 qualifiers', async () => {
+      const f = okFetch()
+      const w = await mountView(f)
+      await w.find('[data-test="name"]').setValue('Copa')
+      await w.find('[data-test="qualifiers"]').setValue('1')
+      await w.find('[data-test="third-place"]').setValue(true)
+      await w.find('form').trigger('submit')
+      expect(w.find('[data-test="err-third-place"]').exists()).toBe(true)
+      expect(f.mock.calls.filter((c) => c[1]?.method === 'POST')).toHaveLength(0)
+    })
+
+    it('submits a two-legged league with no final phase', async () => {
+      const f = okFetch()
+      const w = await mountView(f)
+      await w.find('[data-test="name"]').setValue('Liga')
+      await w.find('[data-test="format"]').setValue('league')
+      await w.find('[data-test="final-format"]').setValue('none')
+      await w.find('[data-test="legs"]').setValue(2)
+      await w.find('form').trigger('submit')
+      await flushPromises()
+      expect(post(f)).toEqual({ name: 'Liga', numGroups: 1, qualifiersPerGroup: 1, groupLegs: 2, finalFormat: 'none' })
+    })
+
+    it('submits knockout legs, final legs and third place', async () => {
+      const f = okFetch()
+      const w = await mountView(f)
+      await w.find('[data-test="name"]').setValue('Copa')
+      await w.find('[data-test="knockout-legs"]').setValue(2)
+      await w.find('[data-test="final-legs"]').setValue(2)
+      await w.find('[data-test="third-place"]').setValue(true)
+      await w.find('form').trigger('submit')
+      await flushPromises()
+      expect(post(f)).toMatchObject({ finalFormat: 'knockout', knockoutLegs: 2, finalLegs: 2, thirdPlace: true })
+    })
   })
 
   it('does not toast when creation fails', async () => {

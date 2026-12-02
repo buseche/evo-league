@@ -202,6 +202,7 @@ Menu Gestionar torneos > nuevo torneo. Parametros (validados por el servidor):
 | Campo | Rango |
 |---|---|
 | Nombre | 1-100 caracteres |
+| Con fase de grupos (`groupStage`) | si (por defecto) o no; con `false` el torneo es una eliminatoria directa y se ignoran grupos, clasificados y partidos de grupo |
 | Grupos | 1 a 8 |
 | Clasificados por grupo | 1 a 4 (grupos x clasificados debe ser al menos 2) |
 | Partidos por rival en grupo (ida / ida y vuelta) | 1 o 2 |
@@ -245,6 +246,17 @@ final no lo muestra: termina sola al jugarse el ultimo partido y sus resultados 
 corregir; lo mismo vale para la liguilla final y la eliminatoria ya terminadas, donde el servidor
 rechaza con 409 las correcciones que invalidarian rondas posteriores); cada partido de ida y vuelta tiene su propio editor de marcador, y el
 selector de penales aparece, en cualquier partido del cruce, cuando ya no quedan partidos pendientes y el global queda igualado.
+
+**Eliminatoria directa (`groupStage: false`).** No hay fase de grupos: el sorteo (`POST .../draw`,
+`random` o `seeded`) asigna las posiciones de siembra y construye el cuadro en una sola operacion,
+y el torneo pasa de borrador a `knockout` (no hay `/advance`: responde 409). Admite de 2 a 64
+inscripciones, partido unico o ida y vuelta (`knockoutLegs`, `finalLegs`) y tercer puesto
+(`thirdPlace`, al menos 4 inscripciones; se valida al sortear y devuelve 422 si no se cumple).
+La siembra es la estandar (1 contra el ultimo, los dos mejores en mitades opuestas) y, si el
+numero no es potencia de dos, los mejores sembrados pasan la primera ronda sin jugar (el partido
+queda como una sola fila ya jugada). `finalFormat` solo puede ser `knockout` y `finalLeagueLegs`
+no aplica (422). Marcadores, penales, correcciones, enlace automatico y podio funcionan igual que
+en la fase final de un torneo con grupos; `standings` llega vacio y `tournament.groupStage` vale `false`.
 
 Los jugadores ven los torneos en `/tournaments`: tabla unica en las ligas, liguilla final, cuadro con
 global y partidos de cada cruce, tercer puesto y podio.

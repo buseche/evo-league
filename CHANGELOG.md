@@ -16,6 +16,12 @@ a `0.1.0` antes de etiquetar.
 
 ### Added
 
+- Eliminatoria directa en la API de `evo-next` (migracion `0010`): `groupStage: false` al crear el
+  torneo omite la fase de grupos; `POST .../draw` asigna la siembra (`random` o `seeded`) y
+  construye el cuadro de 2 a 64 inscripciones, con byes para los mejores sembrados, ida y vuelta,
+  tercer puesto y las mismas reglas de global y penales. `advance` responde 409 en estos torneos.
+  `TournamentView` suma `groupStage` (los torneos existentes y las altas sin el campo siguen con
+  grupos).
 - Perfil de jugador en la API de `evo-next` (migracion `0009`). `GET /api/players/{id}` exige sesion (cualquier miembro autenticado; 401 sin ella) y
   expone solo el nombre de usuario y estadisticas (perfiles Sixserver con puntos, rating, W/D/L,
   % de victorias y % de DC de temporada y totales, y el registro de torneos). Los datos personales

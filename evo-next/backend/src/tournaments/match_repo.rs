@@ -4,7 +4,7 @@ use sqlx::MySqlConnection;
 use super::rows::MatchRow;
 
 const MATCH_SELECT: &str = "SELECT CAST(id AS SIGNED) AS id, CAST(stage AS CHAR) AS stage, \
-     group_label, CAST(`round` AS SIGNED) AS `round`, CAST(`slot` AS SIGNED) AS `slot`, \
+     group_label, CAST(`round` AS SIGNED) AS `round`, CAST(`slot` AS SIGNED) AS `slot`, CAST(leg AS SIGNED) AS leg, \
      CAST(home_entry_id AS SIGNED) AS home_entry_id, CAST(away_entry_id AS SIGNED) AS away_entry_id, \
      CAST(home_score AS SIGNED) AS home_score, CAST(away_score AS SIGNED) AS away_score, \
      CAST(winner_entry_id AS SIGNED) AS winner_entry_id, CAST(status AS CHAR) AS status, \
@@ -18,10 +18,28 @@ pub struct NewMatch<'a> {
     pub group_label: &'a str,
     pub round: i64,
     pub slot: i64,
+    pub leg: i64,
     pub home_entry_id: Option<i64>,
     pub away_entry_id: Option<i64>,
     /// Pre-decided winner (knockout byes); marks the row as played without scores.
     pub winner_entry_id: Option<i64>,
+}
+
+impl<'a> NewMatch<'a> {
+    /// Round 1, slot 1, leg 1 with no participants; callers override what differs.
+    pub fn blank(tournament_id: i64, stage: &'a str) -> Self {
+        Self {
+            tournament_id,
+            stage,
+            group_label: "",
+            round: 1,
+            slot: 1,
+            leg: 1,
+            home_entry_id: None,
+            away_entry_id: None,
+            winner_entry_id: None,
+        }
+    }
 }
 
 pub struct ResultUpdate<'a> {
@@ -40,7 +58,7 @@ pub async fn list_matches(
     tournament_id: i64,
 ) -> Result<Vec<MatchRow>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "{MATCH_SELECT} WHERE tournament_id = ? ORDER BY stage, group_label, `round`, `slot`"
+        "{MATCH_SELECT} WHERE tournament_id = ? ORDER BY stage, group_label, `round`, `slot`, leg"
     ))
     .bind(tournament_id)
     .fetch_all(conn)
@@ -64,14 +82,15 @@ pub async fn find_match(
 pub async fn insert_match(conn: &mut MySqlConnection, m: &NewMatch<'_>) -> Result<(), sqlx::Error> {
     let played = m.winner_entry_id.is_some();
     sqlx::query(
-        "INSERT INTO evo_tournament_matches (tournament_id, stage, group_label, `round`, `slot`, \
-         home_entry_id, away_entry_id, winner_entry_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO evo_tournament_matches (tournament_id, stage, group_label, `round`, `slot`, leg, \
+         home_entry_id, away_entry_id, winner_entry_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(m.tournament_id)
     .bind(m.stage)
     .bind(m.group_label)
     .bind(m.round)
     .bind(m.slot)
+    .bind(m.leg)
     .bind(m.home_entry_id)
     .bind(m.away_entry_id)
     .bind(m.winner_entry_id)
@@ -120,5 +139,19 @@ pub async fn set_participants(
     .bind(match_id)
     .execute(conn)
     .await?;
+    Ok(())
+}
+
+/// Sets or clears the decided winner without touching the score (tie winners live on the last leg).
+pub async fn set_winner(
+    conn: &mut MySqlConnection,
+    match_id: i64,
+    winner: Option<i64>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE evo_tournament_matches SET winner_entry_id = ? WHERE id = ?")
+        .bind(winner)
+        .bind(match_id)
+        .execute(conn)
+        .await?;
     Ok(())
 }

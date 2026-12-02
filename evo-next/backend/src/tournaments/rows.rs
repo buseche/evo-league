@@ -1,5 +1,7 @@
 //! Row shapes read from the evo_tournament* tables. Numeric columns are CAST to SIGNED and enums
 //! to CHAR in the queries so every column decodes as i64/String regardless of its MySQL type.
+use super::engine::FinalPhase;
+use crate::error::AppError;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct TournamentRow {
@@ -13,6 +15,26 @@ pub struct TournamentRow {
     pub entry_count: i64,
     pub patch_id: Option<i64>,
     pub patch_name: Option<String>,
+    pub final_format: String,
+    pub knockout_legs: i64,
+    pub final_legs: i64,
+    pub final_league_legs: i64,
+    pub third_place: bool,
+}
+
+impl TournamentRow {
+    /// Final-phase configuration as stored; an unknown kind means corrupt data.
+    pub fn final_phase(&self) -> Result<FinalPhase, AppError> {
+        let legs = |v: i64| u8::try_from(v).unwrap_or(0);
+        FinalPhase::from_columns(
+            &self.final_format,
+            legs(self.knockout_legs),
+            legs(self.final_legs),
+            legs(self.final_league_legs),
+            self.third_place,
+        )
+        .ok_or_else(|| AppError::Internal("unknown final format".into()))
+    }
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -33,6 +55,7 @@ pub struct MatchRow {
     pub group_label: String,
     pub round: i64,
     pub slot: i64,
+    pub leg: i64,
     pub home_entry_id: Option<i64>,
     pub away_entry_id: Option<i64>,
     pub home_score: Option<i64>,
@@ -63,6 +86,7 @@ pub struct PlayerHit {
 pub enum Status {
     Draft,
     Groups,
+    FinalLeague,
     Knockout,
     Finished,
 }
@@ -72,6 +96,7 @@ impl Status {
         match raw {
             "draft" => Some(Self::Draft),
             "groups" => Some(Self::Groups),
+            "final_league" => Some(Self::FinalLeague),
             "knockout" => Some(Self::Knockout),
             "finished" => Some(Self::Finished),
             _ => None,
@@ -82,6 +107,7 @@ impl Status {
         match self {
             Self::Draft => "draft",
             Self::Groups => "groups",
+            Self::FinalLeague => "final_league",
             Self::Knockout => "knockout",
             Self::Finished => "finished",
         }

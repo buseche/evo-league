@@ -7,13 +7,14 @@ use sqlx::MySqlConnection;
 use super::engine::{compute_standings, EngineError, EntryId, PlayedResult};
 use super::rows::{EntryRow, MatchRow, Status};
 use super::views::{DetailView, StandingView};
-use super::{match_repo, repo};
+use super::{match_repo, repo, ties};
 use crate::error::AppError;
 
-pub fn group_results(matches: &[MatchRow], label: &str) -> Vec<PlayedResult> {
+/// Played results of one stage (and group, '' outside the group stage) as engine input.
+pub fn entries_results(matches: &[MatchRow], stage: &str, label: &str) -> Vec<PlayedResult> {
     matches
         .iter()
-        .filter(|m| m.stage == "group" && m.group_label == label && m.status == "played")
+        .filter(|m| m.stage == stage && m.group_label == label && m.status == "played")
         .filter_map(|m| {
             Some(PlayedResult {
                 home: m.home_entry_id?,
@@ -23,6 +24,20 @@ pub fn group_results(matches: &[MatchRow], label: &str) -> Vec<PlayedResult> {
             })
         })
         .collect()
+}
+
+pub fn group_results(matches: &[MatchRow], label: &str) -> Vec<PlayedResult> {
+    entries_results(matches, "group", label)
+}
+
+pub fn standings_view(
+    ids: &[EntryId],
+    results: &[PlayedResult],
+) -> Result<Vec<StandingView>, EngineError> {
+    Ok(compute_standings(ids, results)?
+        .into_iter()
+        .map(Into::into)
+        .collect())
 }
 
 /// Entries grouped by label (BTreeMap keeps A, B, C ... order); unlabeled entries are skipped.
@@ -42,8 +57,8 @@ pub fn standings_by_group(
 ) -> Result<BTreeMap<String, Vec<StandingView>>, EngineError> {
     let mut out = BTreeMap::new();
     for (label, ids) in entries_by_group(entries) {
-        let rows = compute_standings(&ids, &group_results(matches, &label))?;
-        out.insert(label, rows.into_iter().map(Into::into).collect());
+        let rows = standings_view(&ids, &group_results(matches, &label))?;
+        out.insert(label, rows);
     }
     Ok(out)
 }
@@ -70,15 +85,29 @@ pub async fn load(conn: &mut MySqlConnection, id: i64) -> Result<DetailView, App
         .ok_or_else(|| AppError::NotFound("tournament not found".into()))?;
     let entries = repo::list_entries(conn, id).await?;
     let matches = match_repo::list_matches(conn, id).await?;
-    let standings = standings_by_group(&entries, &matches)
-        .map_err(|e| AppError::Internal(format!("standings failed: {e}")))?;
-    let champion = champion(&tournament.status, &matches);
+    let internal = |e: EngineError| AppError::Internal(format!("standings failed: {e}"));
+    let standings = standings_by_group(&entries, &matches).map_err(internal)?;
+    let final_table = ties::final_standings(&matches).map_err(internal)?;
+    let ties = ties::knockout_ties(&matches);
+    let third_place = ties::third_place_tie(&matches);
+    let podium = ties::podium(&ties::Outcome {
+        status: Status::parse(&tournament.status).unwrap_or(Status::Draft),
+        final_format: &tournament.final_format,
+        group_table: standings.values().next(),
+        final_table: &final_table,
+        ties: &ties,
+        third_place: third_place.as_ref(),
+    });
     Ok(DetailView {
         tournament: tournament.into(),
         entries: entries.into_iter().map(Into::into).collect(),
         matches: matches.into_iter().map(Into::into).collect(),
         standings,
-        champion,
+        champion: podium.as_ref().and_then(|p| p.first),
+        final_standings: final_table,
+        ties,
+        third_place,
+        podium,
     })
 }
 
@@ -105,6 +134,7 @@ mod tests {
             group_label: "A".into(),
             round: 1,
             slot: 1,
+            leg: 1,
             home_entry_id: Some(home),
             away_entry_id: Some(away),
             home_score: score.map(|s| s.0),

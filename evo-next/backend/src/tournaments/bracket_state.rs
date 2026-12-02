@@ -16,16 +16,21 @@ fn next_of(round: u32, slot: u32, total_rounds: u32) -> Option<(u32, u32, Side)>
     Some((round + 1, slot.div_ceil(2), side))
 }
 
-/// Rebuilds the bracket from knockout rows. Returns None when the rows do not form a dense
-/// rounds x slots grid (corrupt data), so callers never advance on a partial picture.
+/// Rebuilds the bracket from knockout rows. A tie has one row per leg: the sides come from leg 1
+/// and the winner from the last leg. Returns None when the rows do not form a dense rounds x
+/// slots grid (corrupt data), so callers never advance on a partial picture.
 pub fn bracket_from_rows(rows: &[MatchRow]) -> Option<Bracket> {
     let total = rows.iter().map(|r| r.round).max()? as u32;
     let mut rounds: Vec<Vec<BracketSlot>> = (1..=total).map(|_| Vec::new()).collect();
     let mut sorted: Vec<&MatchRow> = rows.iter().collect();
-    sorted.sort_by_key(|r| (r.round, r.slot));
+    sorted.sort_by_key(|r| (r.round, r.slot, r.leg));
     for r in sorted {
         let (round, slot) = (r.round as u32, r.slot as u32);
         let bucket = rounds.get_mut(round.checked_sub(1)? as usize)?;
+        if let Some(last) = bucket.last_mut().filter(|l| l.slot == slot) {
+            last.winner = r.winner_entry_id;
+            continue;
+        }
         if slot as usize != bucket.len() + 1 {
             return None;
         }
@@ -42,6 +47,15 @@ pub fn bracket_from_rows(rows: &[MatchRow]) -> Option<Bracket> {
         .iter()
         .all(|r| !r.is_empty())
         .then_some(Bracket { rounds })
+}
+
+/// Sides of a leg row: even legs swap the tie's home and away.
+pub fn leg_sides(leg: i64, home: Option<i64>, away: Option<i64>) -> (Option<i64>, Option<i64>) {
+    if leg % 2 == 0 {
+        (away, home)
+    } else {
+        (home, away)
+    }
 }
 
 /// A slot whose participants or winner differ between two bracket snapshots.
@@ -90,6 +104,7 @@ mod tests {
                 group_label: String::new(),
                 round: s.round as i64,
                 slot: s.slot as i64,
+                leg: 1,
                 home_entry_id: s.home,
                 away_entry_id: s.away,
                 home_score: None,
@@ -147,5 +162,39 @@ mod tests {
         assert_eq!(changes.len(), 1);
         assert_eq!((changes[0].round, changes[0].slot), (2, 1));
         assert_eq!(changes[0].home, Some(winner));
+    }
+
+    fn leg_rows() -> Vec<MatchRow> {
+        let mut rows = rows_of(&four());
+        let leg2: Vec<MatchRow> = rows
+            .iter()
+            .filter(|r| r.round == 1)
+            .map(|r| MatchRow {
+                id: r.id + 100,
+                leg: 2,
+                home_entry_id: r.away_entry_id,
+                away_entry_id: r.home_entry_id,
+                ..r.clone()
+            })
+            .collect();
+        rows.extend(leg2);
+        rows
+    }
+
+    #[test]
+    fn rebuild_merges_legs_into_one_slot_with_the_last_leg_winner() {
+        let mut rows = leg_rows();
+        let b = bracket_from_rows(&rows).unwrap();
+        assert_eq!(b, four());
+        let first = rows.iter_mut().find(|r| r.leg == 2 && r.slot == 1).unwrap();
+        first.winner_entry_id = first.away_entry_id;
+        let b = bracket_from_rows(&rows).unwrap();
+        assert_eq!(b.get(1, 1).unwrap().winner, b.get(1, 1).unwrap().home);
+    }
+
+    #[test]
+    fn even_legs_swap_the_sides() {
+        assert_eq!(leg_sides(1, Some(1), Some(2)), (Some(1), Some(2)));
+        assert_eq!(leg_sides(2, Some(1), Some(2)), (Some(2), Some(1)));
     }
 }

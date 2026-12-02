@@ -19,6 +19,11 @@ pub struct TournamentView {
     pub entry_count: i64,
     pub patch_id: Option<i64>,
     pub patch_name: Option<String>,
+    pub final_format: String,
+    pub knockout_legs: i64,
+    pub final_legs: i64,
+    pub final_league_legs: i64,
+    pub third_place: bool,
 }
 
 impl From<TournamentRow> for TournamentView {
@@ -34,6 +39,11 @@ impl From<TournamentRow> for TournamentView {
             entry_count: r.entry_count,
             patch_id: r.patch_id,
             patch_name: r.patch_name,
+            final_format: r.final_format,
+            knockout_legs: r.knockout_legs,
+            final_legs: r.final_legs,
+            final_league_legs: r.final_league_legs,
+            third_place: r.third_place,
         }
     }
 }
@@ -64,7 +74,7 @@ impl From<EntryRow> for EntryView {
     }
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct MatchView {
     pub id: i64,
@@ -72,6 +82,7 @@ pub struct MatchView {
     pub group_label: Option<String>,
     pub round: i64,
     pub slot: i64,
+    pub leg: i64,
     pub home_entry_id: Option<i64>,
     pub away_entry_id: Option<i64>,
     pub home_score: Option<i64>,
@@ -91,6 +102,7 @@ impl From<MatchRow> for MatchView {
             group_label: Some(r.group_label).filter(|g| !g.is_empty()),
             round: r.round,
             slot: r.slot,
+            leg: r.leg,
             home_entry_id: r.home_entry_id,
             away_entry_id: r.away_entry_id,
             home_score: r.home_score,
@@ -143,6 +155,32 @@ pub struct DetailView {
     pub matches: Vec<MatchView>,
     pub standings: BTreeMap<String, Vec<StandingView>>,
     pub champion: Option<i64>,
+    pub final_standings: Vec<StandingView>,
+    pub ties: Vec<TieView>,
+    pub third_place: Option<TieView>,
+    pub podium: Option<PodiumView>,
+}
+
+/// A knockout tie: the sides of leg 1, the goals summed over played legs and every leg row.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TieView {
+    pub round: i64,
+    pub slot: i64,
+    pub home_entry_id: Option<i64>,
+    pub away_entry_id: Option<i64>,
+    pub home_aggregate: Option<i64>,
+    pub away_aggregate: Option<i64>,
+    pub winner_entry_id: Option<i64>,
+    pub legs: Vec<MatchView>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PodiumView {
+    pub first: Option<i64>,
+    pub second: Option<i64>,
+    pub third: Option<i64>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]

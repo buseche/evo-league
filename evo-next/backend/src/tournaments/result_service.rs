@@ -2,10 +2,8 @@
 //! both obey identical rules (stage/status gates, winner decision, bracket advancement).
 use sqlx::{MySqlConnection, MySqlPool};
 
-use super::bracket_state::{bracket_from_rows, participant_changes};
-use super::engine::{advance, is_complete, Side};
-use super::errors::engine_error;
 use super::input::ResultInput;
+use super::knockout_result::{apply_bracket, apply_third_place, decide_tie};
 use super::match_repo::{self, ResultUpdate};
 use super::repo;
 use super::rows::{MatchRow, Status, TournamentRow};
@@ -56,104 +54,89 @@ pub async fn record_result(pool: &MySqlPool, req: &RecordRequest) -> Result<(), 
     let status = Status::parse(&t.status)
         .ok_or_else(|| AppError::Internal("unknown tournament status".into()))?;
     match m.stage.as_str() {
-        "group" => apply_group(&mut tx, status, &m, req).await?,
-        _ => apply_knockout(&mut tx, &t, status, &m, req).await?,
+        "group" | "final_league" => apply_round_robin(&mut tx, &t, status, &m, req).await?,
+        "third_place" => apply_third_place(&mut tx, &t, status, &m, req).await?,
+        _ => apply_bracket(&mut tx, &t, status, &m, req).await?,
     }
     tx.commit().await?;
     Ok(())
 }
 
-fn update_for<'a>(req: &'a RecordRequest, winner: Option<i64>) -> ResultUpdate<'a> {
-    ResultUpdate {
-        match_id: req.match_id,
-        home_score: i64::from(req.input.home_score),
-        away_score: i64::from(req.input.away_score),
-        winner_entry_id: winner,
-        source: req.source.as_str(),
-        six_match_id: req.link.map(|l| l.six_match_id),
-        played_epoch: req.link.map(|l| l.played_epoch),
+impl RecordRequest {
+    pub fn update_for(&self, winner: Option<i64>) -> ResultUpdate<'_> {
+        ResultUpdate {
+            match_id: self.match_id,
+            home_score: i64::from(self.input.home_score),
+            away_score: i64::from(self.input.away_score),
+            winner_entry_id: winner,
+            source: self.source.as_str(),
+            six_match_id: self.link.map(|l| l.six_match_id),
+            played_epoch: self.link.map(|l| l.played_epoch),
+        }
     }
 }
 
-async fn apply_group(
-    conn: &mut MySqlConnection,
-    status: Status,
-    m: &MatchRow,
-    req: &RecordRequest,
-) -> Result<(), AppError> {
-    if status != Status::Groups {
-        return Err(AppError::Conflict(
-            "group results can only be edited while the group stage is running".into(),
-        ));
-    }
+fn require_players(m: &MatchRow) -> Result<(), AppError> {
     if m.home_entry_id.is_none() || m.away_entry_id.is_none() {
         return Err(AppError::Unprocessable("match has no participants".into()));
     }
-    match_repo::write_result(conn, &update_for(req, None)).await?;
     Ok(())
 }
 
-/// Winner of a knockout tie: by score, or by the admin-declared penalties winner when level.
-pub fn decide_winner(m: &MatchRow, input: &ResultInput) -> Result<i64, AppError> {
-    let (Some(home), Some(away)) = (m.home_entry_id, m.away_entry_id) else {
-        return Err(AppError::Unprocessable(
-            "match does not have both participants yet".into(),
-        ));
-    };
-    match input.home_score.cmp(&input.away_score) {
-        std::cmp::Ordering::Greater => Ok(home),
-        std::cmp::Ordering::Less => Ok(away),
-        std::cmp::Ordering::Equal => match input.penalties_winner {
-            Some(Side::Home) => Ok(home),
-            Some(Side::Away) => Ok(away),
-            None => Err(AppError::Unprocessable(
-                "penaltiesWinner is required when a knockout score is tied".into(),
-            )),
-        },
-    }
-}
-
-async fn apply_knockout(
+/// Round-robin stages (phase 1, final league) store scores only; the table is derived on read.
+async fn apply_round_robin(
     conn: &mut MySqlConnection,
     t: &TournamentRow,
     status: Status,
     m: &MatchRow,
     req: &RecordRequest,
 ) -> Result<(), AppError> {
-    // A finished tournament still accepts corrections; WinnerLocked guards downstream rounds.
-    if !matches!(status, Status::Knockout | Status::Finished) {
+    let (running, closes_tournament) = if m.stage == "group" {
+        (Status::Groups, t.final_format == "none")
+    } else {
+        (Status::FinalLeague, true)
+    };
+    // Only a stage that can end the tournament keeps accepting corrections once finished.
+    let editable = status == running || (status == Status::Finished && closes_tournament);
+    if !editable {
         return Err(AppError::Conflict(
-            "the knockout stage has not started".into(),
+            "results can only be edited while their stage is running".into(),
         ));
     }
-    let winner = decide_winner(m, &req.input)?;
-    let rows: Vec<MatchRow> = match_repo::list_matches(conn, t.id)
-        .await?
-        .into_iter()
-        .filter(|r| r.stage == "knockout")
-        .collect();
-    let before = bracket_from_rows(&rows)
-        .ok_or_else(|| AppError::Internal("knockout bracket is inconsistent".into()))?;
-    let mut after = before.clone();
-    advance(&mut after, m.round as u32, m.slot as u32, winner).map_err(engine_error)?;
-    match_repo::write_result(conn, &update_for(req, Some(winner))).await?;
-    for change in participant_changes(&before, &after) {
-        if let Some(row) = rows
-            .iter()
-            .find(|r| r.round == i64::from(change.round) && r.slot == i64::from(change.slot))
-            .filter(|r| r.id != m.id)
-        {
-            match_repo::set_participants(conn, row.id, change.home, change.away).await?;
-        }
-    }
-    if is_complete(&after).is_some() && status == Status::Knockout {
-        repo::set_status(conn, t.id, Status::Finished.as_str()).await?;
+    require_players(m)?;
+    match_repo::write_result(conn, &req.update_for(None)).await?;
+    if status == running && closes_tournament {
+        finish_if_stage_played(conn, t.id, &m.stage).await?;
     }
     Ok(())
 }
 
+async fn finish_if_stage_played(
+    conn: &mut MySqlConnection,
+    tournament_id: i64,
+    stage: &str,
+) -> Result<(), AppError> {
+    let rows = match_repo::list_matches(conn, tournament_id).await?;
+    if rows
+        .iter()
+        .filter(|r| r.stage == stage)
+        .all(|r| r.status == "played")
+    {
+        repo::set_status(conn, tournament_id, Status::Finished.as_str()).await?;
+    }
+    Ok(())
+}
+
+/// Winner of a single-leg knockout match: by score, or by the admin-declared penalties winner
+/// when level.
+pub fn decide_winner(m: &MatchRow, input: &ResultInput) -> Result<i64, AppError> {
+    decide_tie(&[m], m, input)?
+        .ok_or_else(|| AppError::Internal("single-leg tie left undecided".into()))
+}
+
 #[cfg(test)]
 mod tests {
+    use super::super::engine::Side;
     use super::*;
 
     fn km(home: Option<i64>, away: Option<i64>) -> MatchRow {
@@ -163,6 +146,7 @@ mod tests {
             group_label: String::new(),
             round: 1,
             slot: 1,
+            leg: 1,
             home_entry_id: home,
             away_entry_id: away,
             home_score: None,

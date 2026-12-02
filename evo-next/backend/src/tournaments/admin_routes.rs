@@ -15,7 +15,7 @@ use super::input::{
 use super::result_service::{record_result, RecordRequest, Source};
 use super::routes::parse_id;
 use super::views::{DetailView, PlayerHitView, TournamentView};
-use super::{admin_service, detail, repo};
+use super::{admin_service, advance_service, detail, repo};
 use crate::auth::guard::{Perm, TournamentsManage};
 use crate::envelope::ApiResponse;
 use crate::error::AppError;
@@ -30,7 +30,9 @@ pub fn router() -> Router<AppState> {
         .route("/tournaments/{id}/entries", put(entries))
         .route("/tournaments/{id}/draw", post(draw))
         .route("/tournaments/{id}/matches/{match_id}", put(score))
-        .route("/tournaments/{id}/knockout", post(knockout))
+        .route("/tournaments/{id}/advance", post(advance))
+        // Legacy alias of /advance, kept for existing API clients.
+        .route("/tournaments/{id}/knockout", post(advance))
 }
 
 // Raw string query: a missing or empty q is an empty result, not an extractor error.
@@ -112,12 +114,12 @@ async fn score(
     Ok(ApiResponse::new(detail::load(&mut conn, id).await?))
 }
 
-async fn knockout(
+async fn advance(
     _perm: Perm<TournamentsManage>,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<ApiResponse<DetailView>, AppError> {
     Ok(ApiResponse::new(
-        admin_service::generate_knockout(&state.pool, parse_id(&id)?).await?,
+        advance_service::advance_to_final(&state.pool, parse_id(&id)?).await?,
     ))
 }

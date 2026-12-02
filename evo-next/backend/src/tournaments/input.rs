@@ -2,7 +2,7 @@
 //! 422 with a message that never echoes raw input.
 use serde::Deserialize;
 
-use super::engine::{DrawMode, Side};
+use super::engine::{DrawMode, FinalPhase, Phase1, Side, TournamentFormat};
 use super::time::parse_iso_epoch;
 use crate::error::AppError;
 
@@ -21,16 +21,48 @@ pub struct NewTournamentBody {
     pub group_legs: i64,
     pub starts_at: Option<String>,
     pub patch_id: Option<i64>,
+    /// Omitted fields keep the legacy shape: single-leg knockout, no third place.
+    pub final_format: Option<String>,
+    pub knockout_legs: Option<i64>,
+    pub final_legs: Option<i64>,
+    pub final_league_legs: Option<i64>,
+    pub third_place: Option<bool>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ValidNewTournament {
     pub name: String,
-    pub num_groups: i64,
-    pub qualifiers_per_group: i64,
-    pub group_legs: i64,
+    pub format: TournamentFormat,
     pub starts_at_epoch: Option<i64>,
     pub patch_id: Option<i64>,
+}
+
+/// Out-of-range numbers map to 0 so the format validator rejects them with its own message.
+fn small(v: i64) -> u8 {
+    u8::try_from(v).unwrap_or(0)
+}
+
+fn parse_format(b: &NewTournamentBody) -> Result<TournamentFormat, AppError> {
+    let one = |v: Option<i64>| small(v.unwrap_or(1));
+    let kind = b.final_format.as_deref().unwrap_or("knockout");
+    let final_phase = FinalPhase::from_columns(
+        kind,
+        one(b.knockout_legs),
+        one(b.final_legs),
+        one(b.final_league_legs),
+        b.third_place.unwrap_or(false),
+    )
+    .ok_or_else(|| invalid("finalFormat must be none, knockout or league"))?;
+    let format = TournamentFormat {
+        phase1: Phase1 {
+            num_groups: small(b.num_groups),
+            qualifiers_per_group: small(b.qualifiers_per_group),
+            legs: small(b.group_legs),
+        },
+        final_phase,
+    };
+    format.validate().map_err(|e| invalid(e.0))?;
+    Ok(format)
 }
 
 pub fn validate_new(b: NewTournamentBody) -> Result<ValidNewTournament, AppError> {
@@ -38,18 +70,7 @@ pub fn validate_new(b: NewTournamentBody) -> Result<ValidNewTournament, AppError
     if name.is_empty() || name.chars().count() > 100 {
         return Err(invalid("name must be 1-100 characters"));
     }
-    if !(1..=8).contains(&b.num_groups) {
-        return Err(invalid("numGroups must be between 1 and 8"));
-    }
-    if !(1..=4).contains(&b.qualifiers_per_group) {
-        return Err(invalid("qualifiersPerGroup must be between 1 and 4"));
-    }
-    if !(1..=2).contains(&b.group_legs) {
-        return Err(invalid("groupLegs must be 1 or 2"));
-    }
-    if b.num_groups * b.qualifiers_per_group < 2 {
-        return Err(invalid("at least 2 players must qualify for the knockout"));
-    }
+    let format = parse_format(&b)?;
     let starts_at_epoch = match b.starts_at.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(raw) => {
@@ -61,9 +82,7 @@ pub fn validate_new(b: NewTournamentBody) -> Result<ValidNewTournament, AppError
     }
     Ok(ValidNewTournament {
         name,
-        num_groups: b.num_groups,
-        qualifiers_per_group: b.qualifiers_per_group,
-        group_legs: b.group_legs,
+        format,
         starts_at_epoch,
         patch_id: b.patch_id,
     })
@@ -149,6 +168,11 @@ mod tests {
             group_legs: 1,
             starts_at: None,
             patch_id: None,
+            final_format: None,
+            knockout_legs: None,
+            final_legs: None,
+            final_league_legs: None,
+            third_place: None,
         }
     }
 

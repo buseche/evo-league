@@ -2,6 +2,7 @@
 //! runs on a pooled connection or inside a transaction (`&mut *tx`).
 use sqlx::MySqlConnection;
 
+use super::engine::TournamentFormat;
 use super::rows::{EntryRow, MyTournamentRow, PlayerHit, TournamentRow};
 
 const TOURNAMENT_SELECT: &str = "SELECT CAST(t.id AS SIGNED) AS id, t.name AS name, \
@@ -12,14 +13,15 @@ const TOURNAMENT_SELECT: &str = "SELECT CAST(t.id AS SIGNED) AS id, t.name AS na
      (SELECT CAST(COUNT(*) AS SIGNED) FROM evo_tournament_entries e WHERE e.tournament_id = t.id) \
        AS entry_count, \
      CAST(t.patch_id AS SIGNED) AS patch_id, \
-     (SELECT p.name FROM evo_patches p WHERE p.id = t.patch_id) AS patch_name \
+     (SELECT p.name FROM evo_patches p WHERE p.id = t.patch_id) AS patch_name, \
+     CAST(t.final_format AS CHAR) AS final_format, CAST(t.knockout_legs AS SIGNED) AS knockout_legs, \
+     CAST(t.final_legs AS SIGNED) AS final_legs, \
+     CAST(t.final_league_legs AS SIGNED) AS final_league_legs, t.third_place <> 0 AS third_place \
      FROM evo_tournaments t";
 
 pub struct NewTournament<'a> {
     pub name: &'a str,
-    pub num_groups: i64,
-    pub qualifiers_per_group: i64,
-    pub group_legs: i64,
+    pub format: TournamentFormat,
     pub starts_at_epoch: Option<i64>,
     pub patch_id: Option<i64>,
     pub created_by: i32,
@@ -31,16 +33,25 @@ pub async fn insert_tournament(
     conn: &mut MySqlConnection,
     t: &NewTournament<'_>,
 ) -> Result<i64, sqlx::Error> {
+    let p = t.format.phase1;
+    let (kind, knockout_legs, final_legs, league_legs, third_place) =
+        t.format.final_phase.columns();
     let res = sqlx::query(
         "INSERT INTO evo_tournaments (name, num_groups, qualifiers_per_group, group_legs, \
-         starts_at, patch_id, created_by, created_at) VALUES (?, ?, ?, ?, \
+         final_format, knockout_legs, final_legs, final_league_legs, third_place, \
+         starts_at, patch_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, \
          IF(? IS NULL, NULL, DATE_ADD('1970-01-01 00:00:00', INTERVAL ? SECOND)), ?, ?, \
          UTC_TIMESTAMP())",
     )
     .bind(t.name)
-    .bind(t.num_groups)
-    .bind(t.qualifiers_per_group)
-    .bind(t.group_legs)
+    .bind(p.num_groups)
+    .bind(p.qualifiers_per_group)
+    .bind(p.legs)
+    .bind(kind)
+    .bind(knockout_legs)
+    .bind(final_legs)
+    .bind(league_legs)
+    .bind(third_place)
     .bind(t.starts_at_epoch)
     .bind(t.starts_at_epoch)
     .bind(t.patch_id)

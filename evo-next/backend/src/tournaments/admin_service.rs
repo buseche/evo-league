@@ -3,9 +3,7 @@
 use sqlx::{MySqlConnection, MySqlPool, Transaction};
 
 use super::detail;
-use super::engine::{
-    build_knockout, draw_groups, is_complete, round_robin, DrawMode, GroupQualifier,
-};
+use super::engine::{draw_groups, round_robin, DrawMode};
 use super::entries_input::EntryInput;
 use super::entry_teams;
 use super::errors::engine_error;
@@ -31,9 +29,7 @@ pub async fn create(
         &mut tx,
         &NewTournament {
             name: &v.name,
-            num_groups: v.num_groups,
-            qualifiers_per_group: v.qualifiers_per_group,
-            group_legs: v.group_legs,
+            format: v.format,
             starts_at_epoch: v.starts_at_epoch,
             patch_id: v.patch_id,
             created_by: admin_id,
@@ -48,7 +44,7 @@ pub async fn create(
 }
 
 /// Locks the tournament and checks it is in `expected` status (409 otherwise).
-async fn lock_in_status(
+pub(super) async fn lock_in_status(
     tx: &mut Tx<'_>,
     id: i64,
     expected: Status,
@@ -156,6 +152,7 @@ async fn insert_group_fixtures(
                 group_label: label,
                 round: i64::from(f.round),
                 slot: i64::from(f.slot),
+                leg: 1,
                 home_entry_id: Some(f.home),
                 away_entry_id: Some(f.away),
                 winner_entry_id: None,
@@ -164,72 +161,4 @@ async fn insert_group_fixtures(
         .await?;
     }
     Ok(())
-}
-
-pub async fn generate_knockout(pool: &MySqlPool, id: i64) -> Result<DetailView, AppError> {
-    let mut tx = pool.begin().await?;
-    let t = lock_in_status(
-        &mut tx,
-        id,
-        Status::Groups,
-        "the group stage is not running",
-    )
-    .await?;
-    let entries = repo::list_entries(&mut tx, id).await?;
-    let matches = match_repo::list_matches(&mut tx, id).await?;
-    let pending = matches.iter().filter(|m| m.status != "played").count();
-    if pending > 0 {
-        return Err(AppError::Conflict(format!(
-            "{pending} group matches are still pending"
-        )));
-    }
-    let standings = detail::standings_by_group(&entries, &matches)
-        .map_err(|e| AppError::Internal(format!("standings failed: {e}")))?;
-    let qualifiers = qualifiers_from(&standings, t.qualifiers_per_group as usize);
-    let bracket = build_knockout(&qualifiers).map_err(engine_error)?;
-    for slot in bracket.rounds.iter().flatten() {
-        match_repo::insert_match(
-            &mut tx,
-            &NewMatch {
-                tournament_id: id,
-                stage: "knockout",
-                group_label: "",
-                round: i64::from(slot.round),
-                slot: i64::from(slot.slot),
-                home_entry_id: slot.home,
-                away_entry_id: slot.away,
-                winner_entry_id: slot.winner,
-            },
-        )
-        .await?;
-    }
-    let next = if is_complete(&bracket).is_some() {
-        Status::Finished
-    } else {
-        Status::Knockout
-    };
-    repo::set_status(&mut tx, id, next.as_str()).await?;
-    let out = detail::load(&mut tx, id).await?;
-    tx.commit().await?;
-    Ok(out)
-}
-
-fn qualifiers_from(
-    standings: &std::collections::BTreeMap<String, Vec<super::views::StandingView>>,
-    per_group: usize,
-) -> Vec<GroupQualifier> {
-    let mut out = Vec::new();
-    for (label, rows) in standings {
-        let Some(group) = label.chars().next() else {
-            continue;
-        };
-        for row in rows.iter().take(per_group) {
-            out.push(GroupQualifier {
-                group,
-                position: row.position,
-                entry: row.entry_id,
-            });
-        }
-    }
-    out
 }

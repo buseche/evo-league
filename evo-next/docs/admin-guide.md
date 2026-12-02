@@ -205,6 +205,10 @@ Menu Gestionar torneos > nuevo torneo. Parametros (validados por el servidor):
 | Grupos | 1 a 8 |
 | Clasificados por grupo | 1 a 4 (grupos x clasificados debe ser al menos 2) |
 | Partidos por rival en grupo (ida / ida y vuelta) | 1 o 2 |
+| Formato de la fase final (`finalFormat`) | `knockout` (por defecto), `league` o `none`; `none` exige 1 grupo y el lider de la liga es el campeon |
+| Partidos por cruce (`knockoutLegs`, `finalLegs`) | 1 o 2; `knockoutLegs` vale para todas las rondas menos la final |
+| Partidos por rival en la liguilla final (`finalLeagueLegs`) | 1 o 2 (solo con `league`) |
+| Partido por el tercer puesto (`thirdPlace`) | si/no (solo con `knockout`, al menos 4 clasificados); se juega a partido unico |
 | Fecha de inicio | opcional, ISO |
 | Parche | opcional; habilita asignar equipos a cada inscripcion |
 
@@ -221,10 +225,14 @@ Flujo:
    `evo-next/backend/src/tournaments/linker_repo.rs`). Al encontrarlo registra el resultado con
    origen `auto`, alineando local y visitante aunque en Sixserver hayan jugado al reves. Si el
    resultado automatico no es el que corresponde, corrigelo a mano.
-4. **Eliminatoria:** cuando todos los partidos de grupo estan jugados (si no, el servidor
-   responde que quedan N partidos de grupo pendientes), "Generar eliminatoria". En
-   eliminatoria el enlace automatico ignora los empates; para un empate cargado a mano
-   se indica el ganador por penales.
+4. **Fase final:** cuando todos los partidos de grupo estan jugados (si no, el servidor
+   responde que quedan N partidos de grupo pendientes), `POST /api/admin/tournaments/{id}/advance`
+   (alias: `/knockout`) abre la fase final segun el formato: eliminatoria, liguilla final o, con
+   `none`, cierra el torneo. Una liga sin fase final y la liguilla final terminan solas al jugarse
+   el ultimo partido; la eliminatoria, al decidirse la final (y el tercer puesto si existe). En
+   eliminatoria el enlace automatico ignora los empates a partido unico; en un cruce a doble partido
+   la vuelta solo se enlaza cuando el global no queda igualado. Si el global queda igualado se carga
+   la vuelta a mano con el ganador por penales (`penaltiesWinner`).
 
 Los jugadores ven los torneos en `/tournaments`.
 

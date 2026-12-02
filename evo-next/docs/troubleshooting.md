@@ -356,7 +356,8 @@ puede ir atrasado y, si Sixserver cayo, no se pone a cero. No es un fallo de la 
 
 El enlazador corre cada `LINKER_INTERVAL_SECS` (60 s por defecto). Para enlazar, el partido de
 Sixserver debe ser 1v1 terminado, entre los dos jugadores del partido pendiente, sin enlazar a
-otro partido y posterior al instante de referencia; en eliminatoria los empates se ignoran.
+otro partido y posterior al instante de referencia; en eliminatoria a partido unico los empates se ignoran, la vuelta de un
+cruce solo se enlaza cuando la ida ya esta jugada y el global no queda igualado (los penales los carga un admin).
 Mientras tanto se puede cargar el resultado a mano. `docker compose -f docker-compose.vps.yaml logs evo-next` registra los fallos
 por partido.
 

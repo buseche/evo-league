@@ -16,6 +16,13 @@ a `0.1.0` antes de etiquetar.
 
 ### Added
 
+- Formatos de torneo configurables en la API de `evo-next` (migracion `0008`): una liga o grupos
+  como fase 1 y una fase final opcional (`finalFormat`: `none`, `knockout` o `league`), eliminatoria
+  a ida y vuelta (`knockoutLegs`, `finalLegs`), partido por el tercer puesto (`thirdPlace`) y liguilla
+  final (`finalLeagueLegs`). Los cruces a doble partido se deciden por marcador global y, si queda
+  igualado, por penales (sin regla de gol de visitante). Nuevo `POST .../advance`; `POST .../knockout`
+  sigue funcionando como alias. El detalle del torneo suma `finalStandings`, `ties`, `thirdPlace`
+  y `podium`, y cada partido suma `leg`. Los torneos existentes quedan como eliminatoria a partido unico.
 - SweetAlert2 en el frontend de `evo-next` (tema por defecto): las confirmaciones destructivas
   (eliminar torneo borrador, lobby o parche, quitar el logo, desbanear) usan un dialogo en lugar de
   `window.confirm`, y las acciones de administracion que antes solo cambiaban la pantalla muestran

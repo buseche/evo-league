@@ -17,6 +17,7 @@ pub mod formats;
 pub mod lobbies;
 pub mod members;
 pub mod patches;
+pub mod profiles;
 pub mod seed;
 pub mod setup_env;
 pub mod sixgame;

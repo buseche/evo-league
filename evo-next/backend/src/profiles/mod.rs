@@ -1,0 +1,14 @@
+//! Player profiles. The public view (`/players/{id}`) carries only the username and stats;
+//! everything personal is served under `/me/*` to the owner.
+pub mod avatar;
+pub mod countries;
+pub mod input;
+pub mod repo;
+pub mod routes;
+pub mod service;
+pub mod six;
+pub mod stats;
+pub mod trophies;
+pub mod views;
+
+pub use routes::{me_router, public_router};

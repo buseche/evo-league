@@ -11,6 +11,7 @@ pub mod lobbies;
 pub mod members;
 pub mod patches;
 pub mod players;
+pub mod profiles;
 pub mod routes;
 pub mod server;
 pub mod setup;

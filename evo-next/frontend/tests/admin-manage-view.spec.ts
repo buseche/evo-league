@@ -63,23 +63,76 @@ describe('AdminTournamentManageView', () => {
     expect(w.find('[data-test="advance"]').attributes('disabled')).toBeUndefined()
   })
 
-  it('labels the advance button by final format', async () => {
+  it('labels the advance button and never offers it for a league without a final phase', async () => {
     const played = [tMatch(1, { status: 'played', homeScore: 1, awayScore: 0 })]
-    const label = async (finalFormat: 'knockout' | 'league' | 'none') => {
+    const button = async (finalFormat: 'knockout' | 'league' | 'none') => {
       const d = detailFixture({ matches: played })
       d.tournament.status = 'groups'
       d.tournament.finalFormat = finalFormat
       const w = await mountWith(d)
-      return w.find('[data-test="advance"]').text()
+      return w.find('[data-test="advance"]')
     }
-    expect(await label('knockout')).toBe('Pasar a fase final')
-    expect(await label('league')).toBe('Pasar a fase final')
-    expect(await label('none')).toBe('Finalizar')
+    expect((await button('knockout')).text()).toBe('Pasar a fase final')
+    expect((await button('league')).text()).toBe('Pasar a fase final')
+    expect((await button('none')).exists()).toBe(false)
+  })
+
+  it('finished league without final phase keeps group editors so results can be corrected', async () => {
+    const d = detailFixture({
+      matches: [tMatch(1, { status: 'played', homeScore: 1, awayScore: 0 }), tMatch(2, { status: 'played', homeScore: 0, awayScore: 0, homeEntryId: 3, awayEntryId: 4 })],
+      ties: [],
+      champion: 1,
+    })
+    d.tournament.status = 'finished'
+    d.tournament.finalFormat = 'none'
+    d.tournament.numGroups = 1
+    const f = vi.fn().mockResolvedValue(jsonResponse(d))
+    const w = await mountWith(d, f)
+    expect(w.findAll('[data-test="panel-groups"] [data-test="score-editor"]')).toHaveLength(2)
+    expect(w.find('[data-test="advance"]').exists()).toBe(false)
+    const first = w.find('[data-test="score-editor"]')
+    await first.find('[data-test="home-score"]').setValue('3')
+    await first.trigger('submit')
+    await flushPromises()
+    expect(f.mock.calls.some((c) => c[0] === '/api/admin/tournaments/7/matches/1' && c[1]?.method === 'PUT')).toBe(true)
+  })
+
+  it('finished with a final phase: group results are read-only', async () => {
+    const d = detailFixture({ matches: [tMatch(1, { status: 'played', homeScore: 1, awayScore: 0 })], ties: [] })
+    d.tournament.status = 'finished'
+    d.tournament.finalFormat = 'knockout'
+    const w = await mountWith(d)
+    expect(w.find('[data-test="score-editor"]').exists()).toBe(false)
+  })
+
+  it('finished final league and knockout stay editable', async () => {
+    const fl = detailFixture({ matches: [tMatch(5, { stage: 'final_league', groupLabel: null, status: 'played', homeScore: 1, awayScore: 0 })], ties: [] })
+    fl.tournament.status = 'finished'
+    fl.tournament.finalFormat = 'league'
+    let w = await mountWith(fl)
+    expect(w.findAll('[data-test="panel-final-league"] [data-test="score-editor"]')).toHaveLength(1)
+    const m = tMatch(3, { stage: 'knockout', groupLabel: null, homeScore: 1, awayScore: 0, status: 'played', winnerEntryId: 1 })
+    const ko = detailFixture({ matches: [m], ties: [tie([m])], thirdPlace: tie([tMatch(4, { stage: 'third_place', groupLabel: null, homeEntryId: 3, awayEntryId: 4 })]) })
+    ko.tournament.status = 'finished'
+    w = await mountWith(ko)
+    expect(w.findAll('[data-test="panel-knockout"] [data-test="score-editor"]')).toHaveLength(2)
+  })
+
+  it('surfaces the backend refusal when a correction is rejected', async () => {
+    const m = tMatch(3, { stage: 'knockout', groupLabel: null, homeScore: 1, awayScore: 0, status: 'played', winnerEntryId: 1 })
+    const d = detailFixture({ matches: [m], ties: [tie([m])] })
+    d.tournament.status = 'finished'
+    const f = vi.fn().mockImplementation((_u: string, init?: RequestInit) =>
+      Promise.resolve(init?.method === 'PUT' ? jsonResponse({ detail: 'the next match is already decided' }, 409) : jsonResponse(d)))
+    const w = await mountWith(d, f)
+    await w.find('[data-test="score-editor"]').trigger('submit')
+    await flushPromises()
+    expect(w.find('[data-test="error"]').exists()).toBe(true)
   })
 
   it('posts to /advance and toasts per format', async () => {
     const played = [tMatch(1, { status: 'played', homeScore: 1, awayScore: 0 })]
-    const run = async (finalFormat: 'league' | 'none') => {
+    const run = async (finalFormat: 'league' | 'knockout') => {
       const d = detailFixture({ matches: played })
       d.tournament.status = 'groups'
       d.tournament.finalFormat = finalFormat
@@ -91,8 +144,8 @@ describe('AdminTournamentManageView', () => {
     }
     await run('league')
     expect(notify.success).toHaveBeenLastCalledWith('Liguilla final generada')
-    await run('none')
-    expect(notify.success).toHaveBeenLastCalledWith('Torneo finalizado')
+    await run('knockout')
+    expect(notify.success).toHaveBeenLastCalledWith('Eliminatoria generada')
   })
 
   it('league tournaments title the first phase as a league', async () => {
@@ -176,12 +229,21 @@ describe('AdminTournamentManageView', () => {
     })
   })
 
-  it('finished: read-only with champion', async () => {
+  it('finished: shows the champion', async () => {
     const d = detailFixture({ champion: 1 })
     d.tournament.status = 'finished'
     const w = await mountWith(d)
     expect(w.find('[data-test="champion"]').text()).toContain('P1')
-    expect(w.find('[data-test="score-editor"]').exists()).toBe(false)
+    expect(w.find('[data-test="panel-groups"] [data-test="score-editor"]').exists()).toBe(false)
+  })
+
+  it('titles knockout rounds like the public view', async () => {
+    const mk = (id: number, round: number) => tMatch(id, { stage: 'knockout', groupLabel: null, round, homeEntryId: 1, awayEntryId: 2 })
+    const ms = [mk(1, 1), mk(2, 2)]
+    const d = detailFixture({ matches: ms, ties: ms.map((m) => tie([m])) })
+    d.tournament.status = 'knockout'
+    const w = await mountWith(d)
+    expect(w.findAll('[data-test="round-title"]').map((h) => h.text())).toEqual(['Semifinales', 'Final'])
   })
 
   it('draft without patch: no team selects', async () => {

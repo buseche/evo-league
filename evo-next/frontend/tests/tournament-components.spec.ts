@@ -91,7 +91,7 @@ describe('ScoreEditor', () => {
 
     it('asks for penalties on the second leg only when the aggregate is level', async () => {
       // Leg 1 ended 2 (P1) - 1 (P2); leg 2 home is P2.
-      const w = mount(ScoreEditor, { props: { match: leg2(), names, totalLegs: 2, previous: { home: 1, away: 2 } } })
+      const w = mount(ScoreEditor, { props: { match: leg2(), names, totalLegs: 2, previous: { home: 1, away: 2 }, tieSettled: true } })
       expect(w.find('[data-test="leg-label"]').text()).toBe('Vuelta')
       await fill(w, '1', '0')
       expect(w.find('[data-test="penalties"]').exists()).toBe(true)
@@ -108,13 +108,53 @@ describe('ScoreEditor', () => {
     })
 
     it('requires the penalties winner on a level aggregate', async () => {
-      const w = mount(ScoreEditor, { props: { match: leg2(), names, totalLegs: 2, previous: { home: 1, away: 2 } } })
+      const w = mount(ScoreEditor, { props: { match: leg2(), names, totalLegs: 2, previous: { home: 1, away: 2 }, tieSettled: true } })
       await fill(w, '1', '0')
       await w.find('form').trigger('submit')
       expect(w.emitted('save')).toBeUndefined()
       await w.find('[data-test="penalties"]').setValue('home')
       await w.find('form').trigger('submit')
       expect(w.emitted('save')?.[0]).toEqual([{ homeScore: 1, awayScore: 0, penaltiesWinner: 'home' }])
+    })
+
+    it('offers penalties when correcting leg 1 once leg 2 is already played', async () => {
+      // Leg 2 ended 1 (P2) - 2 (P1); correcting leg 1 to 1-0 for P1 levels the aggregate at 3-... via others.
+      const w = mount(ScoreEditor, {
+        props: { match: tMatch(1, { stage: 'knockout', homeScore: 2, awayScore: 0, status: 'played' }), names, totalLegs: 2, previous: { home: 2, away: 1 }, tieSettled: true },
+      })
+      await fill(w, '0', '1')
+      expect(w.find('[data-test="penalties"]').exists()).toBe(true)
+      await fill(w, '2', '0')
+      expect(w.find('[data-test="penalties"]').exists()).toBe(false)
+    })
+
+    it('keeps hiding penalties on leg 1 while leg 2 is unplayed', async () => {
+      const w = mount(ScoreEditor, { props: { match: tMatch(1, { stage: 'knockout' }), names, totalLegs: 2, previous: { home: 0, away: 0 }, tieSettled: false } })
+      await fill(w, '1', '1')
+      expect(w.find('[data-test="penalties"]').exists()).toBe(false)
+    })
+
+    it('prefills the stored penalties winner on a level tie and names the players', () => {
+      const m = tMatch(1, { stage: 'knockout', homeScore: 1, awayScore: 1, status: 'played', winnerEntryId: 2 })
+      const w = mount(ScoreEditor, { props: { match: m, names, tieWinnerId: 2 } })
+      const select = w.find('[data-test="penalties"]')
+      expect((select.element as HTMLSelectElement).value).toBe('away')
+      expect(select.text()).toContain('Gana P1')
+      expect(select.text()).toContain('Gana P2')
+      expect(select.attributes('aria-label')).toContain('P1')
+    })
+
+    it('does not prefill when the stored result was decided by score', async () => {
+      const m = tMatch(1, { stage: 'knockout', homeScore: 2, awayScore: 0, status: 'played', winnerEntryId: 1 })
+      const w = mount(ScoreEditor, { props: { match: m, names, tieWinnerId: 1 } })
+      await fill(w, '1', '1')
+      expect((w.find('[data-test="penalties"]').element as HTMLSelectElement).value).toBe('')
+    })
+
+    it('labels score inputs with leg and team names', () => {
+      const w = mount(ScoreEditor, { props: { match: leg2(), names, totalLegs: 2, previous: { home: 0, away: 0 } } })
+      expect(w.find('[data-test="home-score"]').attributes('aria-label')).toBe('Vuelta: goles de P2')
+      expect(w.find('[data-test="away-score"]').attributes('aria-label')).toBe('Vuelta: goles de P1')
     })
 
     it('blocks the second leg until the first one is played', () => {

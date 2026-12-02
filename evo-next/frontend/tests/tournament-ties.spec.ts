@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import BracketView from '@/components/BracketView.vue'
 import PodiumCard from '@/components/PodiumCard.vue'
 import TieCard from '@/components/TieCard.vue'
-import { priorGoals } from '@/utils/tournament'
+import { priorGoals, tieSettled } from '@/utils/tournament'
 import { tMatch, tie } from './fixtures'
 
 const names = { 1: 'P1', 2: 'P2', 3: 'P3', 4: 'P4' }
@@ -82,5 +82,22 @@ describe('priorGoals', () => {
     const l1 = ko(1, { leg: 1 })
     const l2 = ko(2, { leg: 2, homeEntryId: 2, awayEntryId: 1 })
     expect(priorGoals([l1, l2], l2)).toBeUndefined()
+  })
+  it('also sums later played legs when correcting an earlier one', () => {
+    const [l1, l2] = [
+      ko(1, { leg: 1, homeEntryId: 1, awayEntryId: 2, homeScore: 0, awayScore: 0, status: 'played' }),
+      ko(2, { leg: 2, homeEntryId: 2, awayEntryId: 1, homeScore: 1, awayScore: 3, status: 'played' }),
+    ]
+    expect(priorGoals([l1!, l2!], l1!)).toEqual({ home: 3, away: 1 })
+  })
+})
+
+describe('tieSettled', () => {
+  it('is true once every other leg is played, whatever the leg being edited', () => {
+    const l1 = ko(1, { leg: 1, status: 'played', homeScore: 1, awayScore: 0 })
+    const l2 = ko(2, { leg: 2, homeEntryId: 2, awayEntryId: 1, status: 'played', homeScore: 0, awayScore: 1 })
+    expect(tieSettled([l1, l2], l1)).toBe(true)
+    expect(tieSettled([l1, ko(3, { leg: 2 })], l1)).toBe(false)
+    expect(tieSettled([l1], l1)).toBe(true)
   })
 })

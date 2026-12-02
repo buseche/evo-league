@@ -40,12 +40,17 @@ export const phase1Title = (numGroups: number, label: string): string => (numGro
 const goalsOf = (entryId: number | null, legs: TournamentMatch[]): number =>
   legs.reduce((sum, l) => sum + (l.homeEntryId === entryId ? (l.homeScore ?? 0) : (l.awayScore ?? 0)), 0)
 
-// Goals each side of `leg` already scored in earlier legs; undefined while an earlier leg is unplayed.
+// Goals each side of `leg` scored in the tie's other played legs (earlier and later, so a corrected
+// first leg still sees a played second leg); undefined while an earlier leg is unplayed.
 export function priorGoals(legs: TournamentMatch[], leg: TournamentMatch): { home: number; away: number } | undefined {
-  const earlier = legs.filter((l) => l.leg < leg.leg)
-  if (earlier.some((l) => l.status !== 'played')) return undefined
-  return { home: goalsOf(leg.homeEntryId, earlier), away: goalsOf(leg.awayEntryId, earlier) }
+  if (legs.some((l) => l.leg < leg.leg && l.status !== 'played')) return undefined
+  const others = legs.filter((l) => l.id !== leg.id && l.status === 'played')
+  return { home: goalsOf(leg.homeEntryId, others), away: goalsOf(leg.awayEntryId, others) }
 }
+
+// True when no other leg of the tie is pending, so saving `leg` decides the whole tie.
+export const tieSettled = (legs: TournamentMatch[], leg: TournamentMatch): boolean =>
+  legs.every((l) => l.id === leg.id || l.status === 'played')
 
 // Leg scores are stored per leg home/away; the tie card shows them from leg 1's point of view.
 export function legScoreLabel(tie: TournamentTie, leg: TournamentMatch): string {

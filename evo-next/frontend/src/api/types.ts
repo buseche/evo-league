@@ -70,7 +70,9 @@ export interface PlayerSummary {
   goalsAgainst: number
 }
 
-export type TournamentStatus = 'draft' | 'groups' | 'knockout' | 'finished'
+export type TournamentStatus = 'draft' | 'groups' | 'final_league' | 'knockout' | 'finished'
+export type FinalFormat = 'none' | 'knockout' | 'league'
+export type MatchStage = 'group' | 'final_league' | 'knockout' | 'third_place'
 
 export interface TournamentSummary {
   id: number
@@ -83,6 +85,11 @@ export interface TournamentSummary {
   entryCount: number
   patchId: number | null
   patchName: string | null
+  finalFormat: FinalFormat
+  knockoutLegs: 1 | 2
+  finalLegs: 1 | 2
+  finalLeagueLegs: 1 | 2
+  thirdPlace: boolean
 }
 
 export interface TournamentEntry {
@@ -97,10 +104,11 @@ export interface TournamentEntry {
 
 export interface TournamentMatch {
   id: number
-  stage: 'group' | 'knockout'
+  stage: MatchStage
   groupLabel: string | null
   round: number
   slot: number
+  leg: number
   homeEntryId: number | null
   awayEntryId: number | null
   homeScore: number | null
@@ -130,6 +138,28 @@ export interface TournamentDetail {
   matches: TournamentMatch[]
   standings: Record<string, StandingRow[]>
   champion: number | null
+  finalStandings: StandingRow[]
+  ties: TournamentTie[]
+  thirdPlace: TournamentTie | null
+  podium: Podium | null
+}
+
+// Sides come from leg 1; aggregates sum the played legs and stay null until one is played.
+export interface TournamentTie {
+  round: number
+  slot: number
+  homeEntryId: number | null
+  awayEntryId: number | null
+  homeAggregate: number | null
+  awayAggregate: number | null
+  winnerEntryId: number | null
+  legs: TournamentMatch[]
+}
+
+export interface Podium {
+  first: number | null
+  second: number | null
+  third: number | null
 }
 
 export interface MyTournament {
@@ -150,6 +180,11 @@ export interface NewTournament {
   numGroups: number
   qualifiersPerGroup: number
   groupLegs: 1 | 2
+  finalFormat?: FinalFormat
+  knockoutLegs?: 1 | 2
+  finalLegs?: 1 | 2
+  finalLeagueLegs?: 1 | 2
+  thirdPlace?: boolean
   startsAt?: string
   patchId?: number
 }

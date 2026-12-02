@@ -29,13 +29,28 @@ export function jsonResponse(data: unknown, status = 200): Response {
   })
 }
 
-import type { StandingRow, TournamentDetail, TournamentMatch } from '@/api/types'
+import type { StandingRow, TournamentDetail, TournamentMatch, TournamentTie } from '@/api/types'
 
 export function tMatch(id: number, over: Partial<TournamentMatch> = {}): TournamentMatch {
   return {
-    id, stage: 'group', groupLabel: 'A', round: 1, slot: 1, homeEntryId: 1, awayEntryId: 2,
+    id, stage: 'group', groupLabel: 'A', round: 1, slot: 1, leg: 1, homeEntryId: 1, awayEntryId: 2,
     homeScore: null, awayScore: null, winnerEntryId: null, status: 'pending', source: null, playedAt: null,
     ...over,
+  }
+}
+
+// Mirrors the backend: sides come from leg 1, aggregates sum the played legs.
+export function tie(legs: TournamentMatch[], over: Partial<TournamentTie> = {}): TournamentTie {
+  const first = legs[0]!
+  const played = legs.filter((l) => l.status === 'played')
+  const goals = (entryId: number | null) =>
+    played.length === 0
+      ? null
+      : played.reduce((sum, l) => sum + (l.homeEntryId === entryId ? (l.homeScore ?? 0) : (l.awayScore ?? 0)), 0)
+  return {
+    round: first.round, slot: first.slot, homeEntryId: first.homeEntryId, awayEntryId: first.awayEntryId,
+    homeAggregate: goals(first.homeEntryId), awayAggregate: goals(first.awayEntryId),
+    winnerEntryId: legs[legs.length - 1]!.winnerEntryId, legs, ...over,
   }
 }
 
@@ -44,8 +59,8 @@ export function standing(entryId: number, position: number, over: Partial<Standi
 }
 
 export function detailFixture(over: Partial<TournamentDetail> = {}): TournamentDetail {
-  return {
-    tournament: { id: 7, name: 'Copa Evo', status: 'knockout', numGroups: 1, qualifiersPerGroup: 2, groupLegs: 1, startsAt: null, entryCount: 4, patchId: null, patchName: null },
+  const base: TournamentDetail = {
+    tournament: { id: 7, name: 'Copa Evo', status: 'knockout', numGroups: 1, qualifiersPerGroup: 2, groupLegs: 1, startsAt: null, entryCount: 4, patchId: null, patchName: null, finalFormat: 'knockout', knockoutLegs: 1, finalLegs: 1, finalLeagueLegs: 1, thirdPlace: false },
     entries: [1, 2, 3, 4].map((i) => ({ id: i, playerId: 100 + i, playerName: `P${i}`, groupLabel: 'A', seed: i, teamIndex: null, teamName: null })),
     matches: [
       tMatch(1, { homeScore: 2, awayScore: 1, winnerEntryId: 1, status: 'played', source: 'auto' }),
@@ -55,8 +70,13 @@ export function detailFixture(over: Partial<TournamentDetail> = {}): TournamentD
     ],
     standings: { A: [standing(1, 1), standing(2, 2), standing(3, 3, { points: 0 }), standing(4, 4, { points: 0 })] },
     champion: null,
-    ...over,
+    finalStandings: [],
+    ties: [],
+    thirdPlace: null,
+    podium: null,
   }
+  const ties = base.matches.filter((m) => m.stage === 'knockout').map((m) => tie([m]))
+  return { ...base, ties, ...over }
 }
 
 export const serverStatusFixture = { onlineUsers: 12, maintenance: false, season: 3 }

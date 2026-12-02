@@ -14,4 +14,4 @@ export const drawTournament = (id: number, mode: 'random' | 'seeded') =>
   apiPost<unknown>(`/api/admin/tournaments/${id}/draw`, { mode })
 export const saveScore = (id: number, matchId: number, body: ScorePayload) =>
   apiPut<TournamentDetail>(`/api/admin/tournaments/${id}/matches/${matchId}`, body)
-export const generateKnockout = (id: number) => apiPost<TournamentDetail>(`/api/admin/tournaments/${id}/knockout`)
+export const advanceTournament = (id: number) => apiPost<TournamentDetail>(`/api/admin/tournaments/${id}/advance`)

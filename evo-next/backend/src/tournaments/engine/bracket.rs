@@ -122,6 +122,21 @@ pub fn is_complete(bracket: &Bracket) -> Option<EntryId> {
     bracket.rounds.last()?.first()?.winner
 }
 
+/// The two semi-final losers once both semi-finals have a winner; `None` for a bracket
+/// without semi-finals or while one is still open.
+pub fn third_place_from(bracket: &Bracket) -> Option<(EntryId, EntryId)> {
+    let semis = bracket.rounds.get(bracket.rounds.len().checked_sub(2)?)?;
+    let mut losers = semis.iter().map(loser_of);
+    let (a, b) = (losers.next()??, losers.next()??);
+    Some((a, b))
+}
+
+fn loser_of(slot: &BracketSlot) -> Option<EntryId> {
+    let winner = slot.winner?;
+    let (home, away) = (slot.home?, slot.away?);
+    Some(if winner == home { away } else { home })
+}
+
 fn set_winner(bracket: &mut Bracket, round: u32, slot: u32, winner: EntryId) {
     let Some(m) = bracket.get_mut(round, slot) else {
         return;

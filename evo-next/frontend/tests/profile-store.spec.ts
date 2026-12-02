@@ -94,4 +94,48 @@ describe('profile store', () => {
     await s.loadTeams()
     expect(s.teams).toEqual([])
   })
+
+  it('loadMe clears the previous owner data and stale errors before fetching', async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(ownerProfile({ alias: 'first' })))
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(problem(500, 'boom'))
+      .mockResolvedValueOnce(jsonResponse([]))
+    vi.stubGlobal('fetch', f)
+    const s = useProfileStore()
+    await s.loadMe()
+    s.saveError = 'old'
+    s.avatarError = 'old'
+    expect(await s.loadMe()).toBe(false)
+    expect(s.me).toBeNull()
+    expect(s.saveError).toBeNull()
+    expect(s.avatarError).toBeNull()
+  })
+
+  it('loadPublic ignores a response whose id is no longer the requested one', async () => {
+    let release: (r: Response) => void = () => {}
+    const slow = new Promise<Response>((r) => { release = r })
+    const f = vi.fn().mockReturnValueOnce(slow).mockResolvedValueOnce(jsonResponse(publicProfile({ id: 6, name: 'second' })))
+    vi.stubGlobal('fetch', f)
+    const s = useProfileStore()
+    const first = s.loadPublic(5)
+    await s.loadPublic(6)
+    release(jsonResponse(publicProfile({ id: 5, name: 'first' })))
+    await first
+    expect(s.publicProfile?.name).toBe('second')
+    expect(s.loading).toBe(false)
+  })
+
+  it('reset drops owner data, lists and errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse(ownerProfile())).mockResolvedValueOnce(jsonResponse(['Chile'])))
+    const s = useProfileStore()
+    await s.loadMe()
+    s.teams = [{ index: 1, name: 'A', abbr: 'A' }]
+    s.error = 'e'
+    s.saveError = 'e'
+    s.avatarError = 'e'
+    s.reset()
+    expect([s.me, s.publicProfile, s.error, s.saveError, s.avatarError]).toEqual([null, null, null, null, null])
+    expect([s.countries, s.teams]).toEqual([[], []])
+  })
 })

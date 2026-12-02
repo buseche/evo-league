@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError, apiGet, apiPost, setUnauthorizedHandler } from '@/api/client'
 import type { RegisterResult, SessionUser } from '@/api/types'
+import { useProfileStore } from '@/stores/profile'
 import { PERMISSIONS, type Permission } from '@/utils/permissions'
 
 export interface RegisterPayload {
@@ -16,9 +17,11 @@ export const useAuthStore = defineStore('auth', () => {
   const loaded = ref(false)
 
   // An expired session mid-use must drop local state so guards redirect to login.
-  setUnauthorizedHandler(() => {
+  const clearSession = (): void => {
     user.value = null
-  })
+    useProfileStore().reset()
+  }
+  setUnauthorizedHandler(clearSession)
 
   const permissions = computed(() => new Set(user.value?.permissions ?? []))
   const can = (permission: Permission): boolean => permissions.value.has(permission)
@@ -32,7 +35,7 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = await apiGet<SessionUser>('/api/auth/me')
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) throw e
-      user.value = null
+      clearSession()
     } finally {
       loaded.value = true
     }
@@ -53,7 +56,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function logout(): Promise<void> {
     await apiPost('/api/auth/logout')
-    user.value = null
+    clearSession()
   }
 
   return { user, loaded, permissions, can, canAny, hasAnyAdminPermission, fetchMe, login, register, logout }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { useProfileStore } from '@/stores/profile'
 import { useAuthStore } from '@/stores/auth'
 
 function respond(status: number, body: unknown) {
@@ -110,6 +111,35 @@ describe('auth store', () => {
     await s.logout()
     expect(f.mock.calls[0]?.[0]).toBe('/api/auth/logout')
     expect(s.user).toBeNull()
+  })
+})
+
+describe('auth store and profile data', () => {
+  const owned = { ...user }
+  const dirty = () => {
+    const p = useProfileStore()
+    p.countries = ['Chile']
+    p.error = 'x'
+    return p
+  }
+
+  it('logout resets the profile store', async () => {
+    respond(200, { ok: true, data: null })
+    const s = useAuthStore()
+    s.user = owned
+    const p = dirty()
+    await s.logout()
+    expect(p.countries).toEqual([])
+    expect(p.error).toBeNull()
+  })
+
+  it('a 401 on any call resets the profile store', async () => {
+    respond(401, { type: 'about:blank', title: 'Unauthorized', status: 401 })
+    const s = useAuthStore()
+    s.user = owned
+    const p = dirty()
+    await s.fetchMe()
+    expect(p.countries).toEqual([])
   })
 })
 

@@ -20,24 +20,33 @@ export const useProfileStore = defineStore('profile', () => {
   const saveError = ref<string | null>(null)
   const avatarError = ref<string | null>(null)
 
+  // Navigating between players can interleave requests; only the latest id may write state.
+  let requestedId: number | null = null
+
   async function loadPublic(id: number): Promise<void> {
+    requestedId = id
     loading.value = true
     error.value = null
     notFound.value = false
     publicProfile.value = null
     try {
-      publicProfile.value = await api.fetchPublicProfile(id)
+      const profile = await api.fetchPublicProfile(id)
+      if (requestedId === id) publicProfile.value = profile
     } catch (e) {
+      if (requestedId !== id) return
       if (e instanceof ApiError && e.status === 404) notFound.value = true
       else error.value = messageOf(e)
     } finally {
-      loading.value = false
+      if (requestedId === id) loading.value = false
     }
   }
 
   async function loadMe(): Promise<boolean> {
     loading.value = true
     error.value = null
+    saveError.value = null
+    avatarError.value = null
+    me.value = null
     try {
       const [profile, list] = await Promise.all([api.fetchMyProfile(), api.fetchCountries()])
       me.value = profile
@@ -49,6 +58,22 @@ export const useProfileStore = defineStore('profile', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  // Called on logout and 401 so the next member never sees the previous one's data.
+  function reset(): void {
+    requestedId = null
+    publicProfile.value = null
+    notFound.value = false
+    me.value = null
+    countries.value = []
+    teams.value = []
+    loading.value = false
+    saving.value = false
+    avatarBusy.value = false
+    error.value = null
+    saveError.value = null
+    avatarError.value = null
   }
 
   // Quiet on failure: without the list the selects still show the current picks.
@@ -97,5 +122,5 @@ export const useProfileStore = defineStore('profile', () => {
     return null
   })
 
-  return { publicProfile, notFound, me, countries, teams, loading, saving, avatarBusy, error, saveError, avatarError, loadPublic, loadMe, loadTeams, save, uploadAvatar, removeAvatar }
+  return { publicProfile, notFound, me, countries, teams, loading, saving, avatarBusy, error, saveError, avatarError, loadPublic, loadMe, loadTeams, reset, save, uploadAvatar, removeAvatar }
 })

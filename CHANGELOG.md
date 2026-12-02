@@ -25,6 +25,10 @@ a `0.1.0` antes de etiquetar.
   por bytes, maximo 512 KB, con ETag). Alias, mensaje, nacionalidad y pais se guardan en
   `weblm_players` para que el sitio legacy siga coherente. `GET /api/countries` lista los valores
   validos.
+  `PUT /api/me/profile` reemplaza todos los campos (los omitidos se vacian) y rechaza claves
+  desconocidas; alias y mensaje rechazan `< > & " ' \``, caracteres fuera del BMP (emoji) y
+  caracteres de formato/bidi, porque el sitio legacy los imprime sin escapar y `weblm_players`
+  es utf8 de 3 bytes.
 - Formatos de torneo configurables en la API de `evo-next` (migracion `0008`): una liga o grupos
   como fase 1 y una fase final opcional (`finalFormat`: `none`, `knockout` o `league`), eliminatoria
   a ida y vuelta (`knockoutLegs`, `finalLegs`), partido por el tercer puesto (`thirdPlace`) y liguilla

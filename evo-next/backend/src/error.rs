@@ -14,6 +14,9 @@ pub enum AppError {
     NotFound(String),
     #[error("{0}")]
     Conflict(String),
+    /// InnoDB deadlock or lock-wait timeout; transient, so callers may retry the transaction.
+    #[error("concurrent update in progress, please retry")]
+    Contended,
     #[error("{0}")]
     Unprocessable(String),
     #[error("{0}")]
@@ -37,7 +40,7 @@ impl AppError {
             Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
             Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
-            Self::Conflict(_) => StatusCode::CONFLICT,
+            Self::Conflict(_) | Self::Contended => StatusCode::CONFLICT,
             Self::Unprocessable(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::PayloadTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
@@ -85,6 +88,9 @@ impl IntoResponse for AppError {
 
 impl From<sqlx::Error> for AppError {
     fn from(e: sqlx::Error) -> Self {
+        if crate::db::is_contention(&e) {
+            return Self::Contended;
+        }
         Self::Internal(e.to_string())
     }
 }
@@ -113,6 +119,7 @@ mod tests {
             (AppError::Forbidden("f".into()), 403),
             (AppError::NotFound("n".into()), 404),
             (AppError::Conflict("c".into()), 409),
+            (AppError::Contended, 409),
             (AppError::Unprocessable("p".into()), 422),
             (AppError::UnsupportedMediaType("m".into()), 415),
             (AppError::PayloadTooLarge("l".into()), 413),

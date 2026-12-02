@@ -5,7 +5,7 @@ edition = "2021"
 
 [dependencies]
 axum = "0.8"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "time"] }
 # "macros" is required by sqlx::migrate!; compile-time query macros are not used.
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "mysql", "migrate", "macros"] }
 tower-http = { version = "0.6", features = ["trace", "fs"] }

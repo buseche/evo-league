@@ -71,3 +71,32 @@ async fn concurrent_knockout_requests_create_one_bracket() {
     assert_eq!(codes, [200, 409]);
     assert_eq!(matches_of(&c.detail(tid).await, "knockout").len(), 1);
 }
+
+/// Concurrent entry replacement on different tournaments used to deadlock on the
+/// (tournament_id, player_id) unique index (gap locks from DELETE, then INSERT) and surface as 500.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_entry_changes_on_different_tournaments_never_fail() {
+    let Some(c) = ctx().await else { return };
+    let c = std::sync::Arc::new(c);
+    for _round in 0..6 {
+        let mut jobs = Vec::new();
+        for _ in 0..8 {
+            let c = c.clone();
+            // Fixtures are built serially: new_players derives names from the clock.
+            let tid = c.create(2, 2, 1, None).await;
+            let ids = c.new_players(4).await;
+            jobs.push(tokio::spawn(async move {
+                let set = c.set_entries(tid, &ids).await;
+                let again = c.set_entries(tid, &ids).await;
+                let draw = c.draw(tid, "seeded").await;
+                (set, again, draw)
+            }));
+        }
+        for job in jobs {
+            let (set, again, draw) = job.await.unwrap();
+            for r in [set, again, draw] {
+                assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            }
+        }
+    }
+}

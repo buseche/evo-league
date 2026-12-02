@@ -73,7 +73,17 @@ pub async fn delete(pool: &MySqlPool, id: i64) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Replacing entries takes gap locks on the unique index, so concurrent replacements on
+/// different tournaments can deadlock; the loser is retried.
 pub async fn set_entries(
+    pool: &MySqlPool,
+    id: i64,
+    inputs: &[EntryInput],
+) -> Result<DetailView, AppError> {
+    crate::db::retry_contended(|| set_entries_once(pool, id, inputs)).await
+}
+
+async fn set_entries_once(
     pool: &MySqlPool,
     id: i64,
     inputs: &[EntryInput],
@@ -110,6 +120,10 @@ fn random_seed() -> Result<u64, AppError> {
 }
 
 pub async fn draw(pool: &MySqlPool, id: i64, mode: DrawMode) -> Result<DetailView, AppError> {
+    crate::db::retry_contended(|| draw_once(pool, id, mode)).await
+}
+
+async fn draw_once(pool: &MySqlPool, id: i64, mode: DrawMode) -> Result<DetailView, AppError> {
     let mut tx = pool.begin().await?;
     let t = lock_in_status(&mut tx, id, Status::Draft, "the draw was already made").await?;
     let entries = repo::list_entries(&mut tx, id).await?;

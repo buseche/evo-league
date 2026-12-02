@@ -1,0 +1,9 @@
+import { apiDelete, apiGet, apiPut, apiPutRaw } from './client'
+import type { AvatarState, OwnerProfile, ProfileUpdate, PublicProfile } from './profileTypes'
+
+export const fetchCountries = () => apiGet<string[]>('/api/countries')
+export const fetchPublicProfile = (id: number) => apiGet<PublicProfile>(`/api/players/${id}`)
+export const fetchMyProfile = () => apiGet<OwnerProfile>('/api/me/profile')
+export const updateMyProfile = (body: ProfileUpdate) => apiPut<OwnerProfile>('/api/me/profile', body)
+export const uploadAvatar = (file: Blob) => apiPutRaw<AvatarState>('/api/me/avatar', file)
+export const deleteAvatar = () => apiDelete<void>('/api/me/avatar')

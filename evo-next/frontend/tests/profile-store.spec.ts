@@ -1,0 +1,97 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { useProfileStore } from '@/stores/profile'
+import { jsonResponse } from './fixtures'
+import { ownerProfile, publicProfile } from './profileFixtures'
+
+const problem = (status: number, detail: string) => jsonResponse({ type: 'about:blank', title: 'x', status, detail }, status)
+const update = { alias: 'a', message: '', nationality: '', country: '' }
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.unstubAllGlobals()
+})
+
+describe('profile store', () => {
+  it('loadPublic stores the profile', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(publicProfile())))
+    const s = useProfileStore()
+    await s.loadPublic(5)
+    expect(s.publicProfile?.name).toBe('ike')
+    expect(s.notFound).toBe(false)
+  })
+
+  it('loadPublic flags a 404 without a generic error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(problem(404, 'player not found')))
+    const s = useProfileStore()
+    await s.loadPublic(99)
+    expect(s.notFound).toBe(true)
+    expect(s.publicProfile).toBeNull()
+    expect(s.error).toBeNull()
+  })
+
+  it('loadPublic surfaces other failures and clears the previous profile', async () => {
+    const f = vi.fn().mockResolvedValueOnce(jsonResponse(publicProfile())).mockResolvedValueOnce(problem(500, 'boom'))
+    vi.stubGlobal('fetch', f)
+    const s = useProfileStore()
+    await s.loadPublic(5)
+    await s.loadPublic(6)
+    expect(s.publicProfile).toBeNull()
+    expect(s.error).toBe('boom')
+  })
+
+  it('loadMe fetches the owner profile and the countries', async () => {
+    const f = vi.fn().mockResolvedValueOnce(jsonResponse(ownerProfile())).mockResolvedValueOnce(jsonResponse(['Chile']))
+    vi.stubGlobal('fetch', f)
+    const s = useProfileStore()
+    expect(await s.loadMe()).toBe(true)
+    expect(s.me?.alias).toBe('Zizou')
+    expect(s.countries).toEqual(['Chile'])
+    expect(f.mock.calls.map((c) => c[0])).toEqual(['/api/me/profile', '/api/countries'])
+  })
+
+  it('save replaces the profile; a 422 keeps it and surfaces the backend message', async () => {
+    const f = vi.fn().mockResolvedValueOnce(jsonResponse(ownerProfile({ alias: 'new' }))).mockResolvedValueOnce(problem(422, 'alias must not contain emoji'))
+    vi.stubGlobal('fetch', f)
+    const s = useProfileStore()
+    expect(await s.save(update)).toBe(true)
+    expect(s.me?.alias).toBe('new')
+    expect(await s.save(update)).toBe(false)
+    expect(s.saveError).toBe('alias must not contain emoji')
+    expect(s.me?.alias).toBe('new')
+  })
+
+  it('uploadAvatar swaps in the cache-busted url and removeAvatar clears it', async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(ownerProfile()))
+      .mockResolvedValueOnce(jsonResponse(['Chile']))
+      .mockResolvedValueOnce(jsonResponse({ avatarUrl: '/api/me/avatar?v=abc' }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', f)
+    const s = useProfileStore()
+    await s.loadMe()
+    expect(await s.uploadAvatar(new File([new Uint8Array(2)], 'a.png', { type: 'image/png' }))).toBe(true)
+    expect(s.me?.avatarUrl).toBe('/api/me/avatar?v=abc')
+    expect(await s.removeAvatar()).toBe(true)
+    expect(s.me?.avatarUrl).toBeNull()
+  })
+
+  it('avatar failures land in avatarError (413 detail)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(problem(413, 'avatar exceeds 512 KB')))
+    const s = useProfileStore()
+    expect(await s.uploadAvatar(new File([new Uint8Array(2)], 'a.png', { type: 'image/png' }))).toBe(false)
+    expect(s.avatarError).toBe('avatar exceeds 512 KB')
+  })
+
+  it('loadTeams uses the newest patch and reports failure quietly', async () => {
+    const teams = [{ index: 0, name: 'Alpha', abbr: 'ALP', kind: 'club', renamed: false }]
+    const f = vi.fn()
+      .mockResolvedValueOnce(jsonResponse([{ id: 2, name: 'old' }, { id: 7, name: 'new' }]))
+      .mockResolvedValueOnce(jsonResponse(teams))
+    vi.stubGlobal('fetch', f)
+    const s = useProfileStore()
+    await s.loadTeams()
+    expect(f.mock.calls[1]?.[0]).toBe('/api/admin/patches/7/teams')
+    expect(s.teams).toEqual(teams)
+  })
+})

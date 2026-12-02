@@ -3,7 +3,8 @@ import { mount } from '@vue/test-utils'
 import StandingsTable from '@/components/StandingsTable.vue'
 import BracketView from '@/components/BracketView.vue'
 import ScoreEditor from '@/components/ScoreEditor.vue'
-import { standing, tMatch } from './fixtures'
+import StatusBadge from '@/components/StatusBadge.vue'
+import { standing, tMatch, tie } from './fixtures'
 
 const names = { 1: 'P1', 2: 'P2', 3: 'P3', 4: 'P4' }
 
@@ -18,14 +19,13 @@ describe('StandingsTable', () => {
 })
 
 describe('BracketView', () => {
-  const matches = [
-    tMatch(1, { stage: 'knockout', round: 1, slot: 1, homeEntryId: 1, awayEntryId: 2, homeScore: 2, awayScore: 0, winnerEntryId: 1, status: 'played' }),
-    tMatch(2, { stage: 'knockout', round: 1, slot: 2, homeEntryId: 3, awayEntryId: 4 }),
-    tMatch(3, { stage: 'knockout', round: 2, slot: 1, homeEntryId: 1, awayEntryId: null }),
-  ]
+  const m1 = tMatch(1, { stage: 'knockout', round: 1, slot: 1, homeEntryId: 1, awayEntryId: 2, homeScore: 2, awayScore: 0, winnerEntryId: 1, status: 'played' })
+  const m2 = tMatch(2, { stage: 'knockout', round: 1, slot: 2, homeEntryId: 3, awayEntryId: 4 })
+  const m3 = tMatch(3, { stage: 'knockout', round: 2, slot: 1, homeEntryId: 1, awayEntryId: null })
+  const ties = [tie([m1]), tie([m2]), tie([m3])]
 
   it('renders one column per round with labels and winner highlight', () => {
-    const w = mount(BracketView, { props: { matches, names } })
+    const w = mount(BracketView, { props: { ties, names } })
     const cols = w.findAll('[data-test="bracket-round"]')
     expect(cols).toHaveLength(2)
     expect(cols[0]?.text()).toContain('Semifinales')
@@ -33,6 +33,11 @@ describe('BracketView', () => {
     expect(cols[1]?.text()).toContain('Por definir')
     expect(w.findAll('.winner')).toHaveLength(1)
     expect(w.find('.winner').text()).toContain('P1')
+  })
+
+  it('single-leg ties show no leg breakdown', () => {
+    const w = mount(BracketView, { props: { ties, names } })
+    expect(w.find('[data-test="tie-legs"]').exists()).toBe(false)
   })
 })
 
@@ -72,9 +77,75 @@ describe('ScoreEditor', () => {
     expect(w.emitted('save')?.[0]).toEqual([{ homeScore: 2, awayScore: 2, penaltiesWinner: 'away' }])
   })
 
+  describe('legs', () => {
+    const leg2 = (over = {}) => tMatch(2, { stage: 'knockout', leg: 2, homeEntryId: 2, awayEntryId: 1, ...over })
+
+    it('never asks for penalties on the first leg of a two-legged tie', async () => {
+      const w = mount(ScoreEditor, { props: { match: tMatch(1, { stage: 'knockout' }), names, totalLegs: 2 } })
+      await fill(w, '1', '1')
+      expect(w.find('[data-test="penalties"]').exists()).toBe(false)
+      expect(w.find('[data-test="leg-label"]').text()).toBe('Ida')
+      await w.find('form').trigger('submit')
+      expect(w.emitted('save')?.[0]).toEqual([{ homeScore: 1, awayScore: 1 }])
+    })
+
+    it('asks for penalties on the second leg only when the aggregate is level', async () => {
+      // Leg 1 ended 2 (P1) - 1 (P2); leg 2 home is P2.
+      const w = mount(ScoreEditor, { props: { match: leg2(), names, totalLegs: 2, previous: { home: 1, away: 2 } } })
+      expect(w.find('[data-test="leg-label"]').text()).toBe('Vuelta')
+      await fill(w, '1', '0')
+      expect(w.find('[data-test="penalties"]').exists()).toBe(true)
+      await fill(w, '0', '0')
+      expect(w.find('[data-test="penalties"]').exists()).toBe(false)
+      await w.find('form').trigger('submit')
+      expect(w.emitted('save')?.[0]).toEqual([{ homeScore: 0, awayScore: 0 }])
+    })
+
+    it('a level second leg with a decisive aggregate sends no penalties', async () => {
+      const w = mount(ScoreEditor, { props: { match: leg2(), names, totalLegs: 2, previous: { home: 0, away: 3 } } })
+      await fill(w, '2', '2')
+      expect(w.find('[data-test="penalties"]').exists()).toBe(false)
+    })
+
+    it('requires the penalties winner on a level aggregate', async () => {
+      const w = mount(ScoreEditor, { props: { match: leg2(), names, totalLegs: 2, previous: { home: 1, away: 2 } } })
+      await fill(w, '1', '0')
+      await w.find('form').trigger('submit')
+      expect(w.emitted('save')).toBeUndefined()
+      await w.find('[data-test="penalties"]').setValue('home')
+      await w.find('form').trigger('submit')
+      expect(w.emitted('save')?.[0]).toEqual([{ homeScore: 1, awayScore: 0, penaltiesWinner: 'home' }])
+    })
+
+    it('blocks the second leg until the first one is played', () => {
+      const w = mount(ScoreEditor, { props: { match: leg2(), names, totalLegs: 2 } })
+      expect(w.find('[data-test="save"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('treats a drawn third-place match like a single-leg knockout', async () => {
+      const w = mount(ScoreEditor, { props: { match: tMatch(1, { stage: 'third_place' }), names } })
+      await fill(w, '1', '1')
+      expect(w.find('[data-test="penalties"]').exists()).toBe(true)
+    })
+
+    it('does not ask for penalties in a final league', async () => {
+      const w = mount(ScoreEditor, { props: { match: tMatch(1, { stage: 'final_league' }), names } })
+      await fill(w, '1', '1')
+      expect(w.find('[data-test="penalties"]').exists()).toBe(false)
+      expect(w.find('[data-test="leg-label"]').exists()).toBe(false)
+    })
+  })
+
   it('disables saving when a side is not yet defined and shows source badge', () => {
     const w = mount(ScoreEditor, { props: { match: tMatch(1, { awayEntryId: null, source: 'manual' }), names } })
     expect(w.find('[data-test="save"]').attributes('disabled')).toBeDefined()
     expect(w.find('[data-test="source"]').text()).toBe('manual')
+  })
+})
+
+describe('StatusBadge', () => {
+  it('labels the final league phase', () => {
+    const w = mount(StatusBadge, { props: { status: 'final_league' } })
+    expect(w.text()).toBe('Liguilla final')
   })
 })

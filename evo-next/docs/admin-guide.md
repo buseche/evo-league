@@ -258,6 +258,11 @@ queda como una sola fila ya jugada). `finalFormat` solo puede ser `knockout` y `
 no aplica (422). Marcadores, penales, correcciones, enlace automatico y podio funcionan igual que
 en la fase final de un torneo con grupos; `standings` llega vacio y `tournament.groupStage` vale `false`.
 
+En el panel, el formulario de alta ofrece `Eliminatorias directas` como formato: oculta grupos,
+clasificados y fase final, y solo pide partidos por cruce, partidos de la final y tercer puesto. En
+la gestion del torneo el boton pasa a `Sortear cuadro` y lleva directo al cuadro; el aviso de
+tercer puesto con menos de 4 jugadores es orientativo y el rechazo (422) lo da el sorteo.
+
 Los jugadores ven los torneos en `/tournaments`: tabla unica en las ligas, liguilla final, cuadro con
 global y partidos de cada cruce, tercer puesto y podio.
 

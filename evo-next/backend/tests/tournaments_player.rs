@@ -46,15 +46,20 @@ async fn list_is_newest_first_with_entry_counts() {
         keys(t),
         vec![
             "entryCount",
+            "finalFormat",
+            "finalLeagueLegs",
+            "finalLegs",
             "groupLegs",
             "id",
+            "knockoutLegs",
             "name",
             "numGroups",
             "patchId",
             "patchName",
             "qualifiersPerGroup",
             "startsAt",
-            "status"
+            "status",
+            "thirdPlace"
         ]
     );
     assert_eq!(t["entryCount"], 3);
@@ -69,7 +74,17 @@ async fn detail_has_the_contract_shape() {
     let d = c.detail(tid).await;
     assert_eq!(
         keys(&d),
-        vec!["champion", "entries", "matches", "standings", "tournament"]
+        vec![
+            "champion",
+            "entries",
+            "finalStandings",
+            "matches",
+            "podium",
+            "standings",
+            "thirdPlace",
+            "ties",
+            "tournament"
+        ]
     );
     assert_eq!(
         keys(&d["entries"][0]),
@@ -92,6 +107,7 @@ async fn detail_has_the_contract_shape() {
             "homeEntryId",
             "homeScore",
             "id",
+            "leg",
             "playedAt",
             "round",
             "slot",

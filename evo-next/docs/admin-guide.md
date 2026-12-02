@@ -237,7 +237,17 @@ Flujo:
    activo, `advance` responde 422 si clasifican menos de 4 jugadores reales (p. ej. un solo
    grupo de 3), y el torneo sigue en grupos.
 
-Los jugadores ven los torneos en `/tournaments`.
+En el formulario de alta, **Primera fase** ofrece Grupos o Liga (un solo grupo) y **Fase final**
+ofrece Sin fase final (solo en liga), Eliminatoria o Liguilla final; los campos de partidos por
+cruce, final, tercer puesto y clasificados solo aparecen cuando aplican y se validan igual que en el
+servidor. En la pantalla de gestion el boton "Pasar a fase final" llama a `/advance` (una liga sin fase
+final no lo muestra: termina sola al jugarse el ultimo partido y sus resultados se siguen pudiendo
+corregir; lo mismo vale para la liguilla final y la eliminatoria ya terminadas, donde el servidor
+rechaza con 409 las correcciones que invalidarian rondas posteriores); cada partido de ida y vuelta tiene su propio editor de marcador, y el
+selector de penales aparece, en cualquier partido del cruce, cuando ya no quedan partidos pendientes y el global queda igualado.
+
+Los jugadores ven los torneos en `/tournaments`: tabla unica en las ligas, liguilla final, cuadro con
+global y partidos de cada cruce, tercer puesto y podio.
 
 ## Importar un parche
 

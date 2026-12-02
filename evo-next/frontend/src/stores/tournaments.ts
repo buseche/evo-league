@@ -72,10 +72,10 @@ export const useTournamentsStore = defineStore('tournaments', () => {
       detail.value = await api.saveScore(id, matchId, body)
     })
 
-  const startKnockout = (id: number) =>
+  const advance = (id: number) =>
     run(async () => {
-      detail.value = await api.generateKnockout(id)
+      detail.value = await api.advanceTournament(id)
     })
 
-  return { list, detail, myTournaments, loading, error, loadList, loadDetail, loadMine, create, remove, saveEntries, draw, saveScore, startKnockout }
+  return { list, detail, myTournaments, loading, error, loadList, loadDetail, loadMine, create, remove, saveEntries, draw, saveScore, advance }
 })

@@ -4,6 +4,7 @@ import { fetchPatchTeams } from '@/api/patches'
 import { useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import type { AdminPlayer, EntryInput, PatchTeam, ScorePayload, TournamentMatch } from '@/api/types'
+import KnockoutEditor from '@/components/KnockoutEditor.vue'
 import PlayerPicker from '@/components/PlayerPicker.vue'
 import ScoreEditor from '@/components/ScoreEditor.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -26,10 +27,19 @@ const patchTeams = ref<PatchTeam[]>([])
 const t = computed(() => detail.value?.tournament ?? null)
 const names = computed(() => entryNames(detail.value?.entries ?? []))
 const groupMatches = computed(() => (detail.value?.matches ?? []).filter((m) => m.stage === 'group'))
-const knockoutMatches = computed(() => (detail.value?.matches ?? []).filter((m) => m.stage === 'knockout'))
+const finalLeagueMatches = computed(() => (detail.value?.matches ?? []).filter((m) => m.stage === 'final_league'))
+const ties = computed(() => detail.value?.ties ?? [])
+const thirdPlace = computed(() => detail.value?.thirdPlace ?? null)
+const hasKnockout = computed(() => ties.value.length > 0 || thirdPlace.value !== null)
+const phase1Title = computed(() => (t.value?.numGroups === 1 ? 'Liga' : 'Fase de grupos'))
+// A league without final phase finishes on its last result, so /advance (409 from finished) never applies to it.
+const ADVANCED_TOAST = { knockout: 'Eliminatoria generada', league: 'Liguilla final generada' } as const
+const canAdvance = computed(() => t.value?.status === 'groups' && t.value.finalFormat !== 'none')
+const groupsEditable = computed(() => t.value?.status === 'groups' || (t.value?.status === 'finished' && t.value.finalFormat === 'none'))
+const finalLeagueEditable = computed(() => t.value?.status === 'final_league' || t.value?.status === 'finished')
+const knockoutEditable = computed(() => t.value?.status === 'knockout' || t.value?.status === 'finished')
 const canDraw = computed(() => !!t.value && selected.value.length >= 2 * t.value.numGroups)
 const allGroupPlayed = computed(() => groupMatches.value.length > 0 && groupMatches.value.every((m) => m.status === 'played'))
-const editable = computed(() => t.value?.status === 'groups' || t.value?.status === 'knockout')
 const champion = computed(() => (detail.value?.champion != null ? names.value[detail.value.champion] : null))
 
 // Seed order = entry seed order so reorder state survives reloads.
@@ -81,8 +91,9 @@ async function onSave(m: TournamentMatch, p: ScorePayload): Promise<void> {
   if (await store.saveScore(id, m.id, p)) void notify.success('Resultado guardado')
 }
 
-async function onKnockout(): Promise<void> {
-  if (await store.startKnockout(id)) void notify.success('Eliminatoria generada')
+async function onAdvance(): Promise<void> {
+  const format = t.value?.finalFormat === 'league' ? 'league' : 'knockout'
+  if (await store.advance(id)) void notify.success(ADVANCED_TOAST[format])
 }
 
 onMounted(() => store.loadDetail(id))
@@ -115,36 +126,41 @@ onMounted(() => store.loadDetail(id))
         <i class="fas fa-trophy mr-2" />Campeón: <strong>{{ champion }}</strong>
       </div>
 
-      <div v-if="t.status === 'groups' || (t.status === 'knockout' && groupMatches.length)" class="card" data-test="panel-groups">
+      <div v-if="groupsEditable || ((t.status === 'final_league' || t.status === 'knockout' || t.status === 'finished') && groupMatches.length)" class="card" data-test="panel-groups">
         <div class="card-header">
-          <h3 class="card-title">Fase de grupos</h3>
-          <div v-if="t.status === 'groups'" class="card-tools">
-            <button type="button" class="btn btn-sm btn-warning" :disabled="!allGroupPlayed || loading" data-test="knockout" @click="onKnockout">Generar eliminatoria</button>
+          <h3 class="card-title">{{ phase1Title }}</h3>
+          <div v-if="canAdvance" class="card-tools">
+            <button type="button" class="btn btn-sm btn-warning" :disabled="!allGroupPlayed || loading" data-test="advance" @click="onAdvance">Pasar a fase final</button>
           </div>
         </div>
         <div class="card-body">
-          <template v-if="editable && t.status === 'groups'">
+          <template v-if="groupsEditable">
             <div v-for="[round, ms] in groupByRound(groupMatches)" :key="round">
               <h6 class="text-muted">Jornada {{ round }}</h6>
               <ScoreEditor v-for="m in ms" :key="`${m.id}-${m.homeScore}-${m.awayScore}`" :match="m" :names="names" :busy="loading" @save="onSave(m, $event)" />
             </div>
           </template>
-          <p v-else class="text-muted mb-0">Fase de grupos completada.</p>
+          <p v-else class="text-muted mb-0">{{ t.numGroups === 1 ? 'Liga completada.' : 'Fase de grupos completada.' }}</p>
         </div>
       </div>
 
-      <div v-if="t.status === 'knockout' || t.status === 'finished'" class="card" data-test="panel-knockout">
+      <div v-if="t.status === 'final_league' || (t.status === 'finished' && finalLeagueMatches.length)" class="card" data-test="panel-final-league">
+        <div class="card-header"><h3 class="card-title">Liguilla final</h3></div>
+        <div class="card-body">
+          <div v-for="[round, ms] in groupByRound(finalLeagueMatches)" :key="round">
+            <h6 class="text-muted">Jornada {{ round }}</h6>
+            <template v-for="m in ms" :key="m.id">
+              <ScoreEditor v-if="finalLeagueEditable" :key="`${m.id}-${m.homeScore}-${m.awayScore}`" :match="m" :names="names" :busy="loading" @save="onSave(m, $event)" />
+              <p v-else class="mb-1">{{ names[m.homeEntryId ?? -1] ?? '-' }} {{ m.homeScore }} - {{ m.awayScore }} {{ names[m.awayEntryId ?? -1] ?? '-' }}</p>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="(t.status === 'knockout' || t.status === 'finished') && hasKnockout" class="card" data-test="panel-knockout">
         <div class="card-header"><h3 class="card-title">Eliminatoria</h3></div>
         <div class="card-body">
-          <template v-for="[round, ms] in groupByRound(knockoutMatches)" :key="round">
-            <h6 class="text-muted">Ronda {{ round }}</h6>
-            <template v-for="m in ms" :key="m.id">
-              <ScoreEditor v-if="t.status === 'knockout'" :key="`${m.id}-${m.homeScore}-${m.awayScore}`" :match="m" :names="names" :busy="loading" @save="onSave(m, $event)" />
-              <p v-else class="mb-1">
-                {{ names[m.homeEntryId ?? -1] ?? '-' }} {{ m.homeScore }} - {{ m.awayScore }} {{ names[m.awayEntryId ?? -1] ?? '-' }}
-              </p>
-            </template>
-          </template>
+          <KnockoutEditor :ties="ties" :third-place="thirdPlace" :names="names" :editable="knockoutEditable" :busy="loading" @save="onSave" />
         </div>
       </div>
     </template>

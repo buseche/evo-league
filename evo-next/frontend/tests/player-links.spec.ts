@@ -10,7 +10,7 @@ import { entryPlayerIds } from '@/utils/tournament'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { vi } from 'vitest'
-import { detailFixture, jsonResponse, match, standing, tMatch } from './fixtures'
+import { detailFixture, jsonResponse, match, standing, tMatch, tie } from './fixtures'
 
 const names = { 1: 'P1', 2: 'P2' }
 const playerIds = { 1: 101, 2: 102 }
@@ -44,8 +44,8 @@ describe('player links', () => {
   })
 
   it('BracketView links both sides', () => {
-    const matches = [tMatch(1, { stage: 'knockout' })]
-    const w = mount(BracketView, { props: { matches, names, playerIds }, global: { plugins: [router()] } })
+    const ties = [tie([tMatch(1, { stage: 'knockout' })])]
+    const w = mount(BracketView, { props: { ties, names, playerIds }, global: { plugins: [router()] } })
     expect(hrefs(w)).toEqual(['/players/101', '/players/102'])
   })
 

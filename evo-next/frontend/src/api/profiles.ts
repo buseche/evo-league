@@ -1,7 +1,8 @@
 import { apiDelete, apiGet, apiPut, apiPutRaw } from './client'
-import type { AvatarState, OwnerProfile, ProfileUpdate, PublicProfile } from './profileTypes'
+import type { AvatarState, OwnerProfile, ProfileUpdate, PublicProfile, TeamPick } from './profileTypes'
 
 export const fetchCountries = () => apiGet<string[]>('/api/countries')
+export const fetchTeams = () => apiGet<TeamPick[]>('/api/teams')
 export const fetchPublicProfile = (id: number) => apiGet<PublicProfile>(`/api/players/${id}`)
 export const fetchMyProfile = () => apiGet<OwnerProfile>('/api/me/profile')
 export const updateMyProfile = (body: ProfileUpdate) => apiPut<OwnerProfile>('/api/me/profile', body)

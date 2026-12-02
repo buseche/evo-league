@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import TeamSelect from '@/components/TeamSelect.vue'
-import type { PatchTeam } from '@/api/types'
+import type { TeamPick } from '@/api/profileTypes'
 
-const teams: PatchTeam[] = [
-  { index: 0, name: 'Bolivia', abbr: 'BOL', kind: 'national', renamed: true },
-  { index: 1, name: 'Boca', abbr: 'BOC', kind: 'club', renamed: false },
+const teams: TeamPick[] = [
+  { index: 0, name: 'Bolivia', abbr: 'BOL' },
+  { index: 1, name: 'Boca', abbr: 'BOC' },
 ]
 
 describe('TeamSelect', () => {

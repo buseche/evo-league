@@ -83,15 +83,15 @@ describe('profile store', () => {
     expect(s.avatarError).toBe('avatar exceeds 512 KB')
   })
 
-  it('loadTeams uses the newest patch and reports failure quietly', async () => {
-    const teams = [{ index: 0, name: 'Alpha', abbr: 'ALP', kind: 'club', renamed: false }]
-    const f = vi.fn()
-      .mockResolvedValueOnce(jsonResponse([{ id: 2, name: 'old' }, { id: 7, name: 'new' }]))
-      .mockResolvedValueOnce(jsonResponse(teams))
+  it('loadTeams reads the member endpoint and reports failure quietly', async () => {
+    const teams = [{ index: 0, name: 'Alpha', abbr: 'ALP' }]
+    const f = vi.fn().mockResolvedValueOnce(jsonResponse(teams)).mockResolvedValueOnce(problem(500, 'boom'))
     vi.stubGlobal('fetch', f)
     const s = useProfileStore()
     await s.loadTeams()
-    expect(f.mock.calls[1]?.[0]).toBe('/api/admin/patches/7/teams')
+    expect(f.mock.calls[0]?.[0]).toBe('/api/teams')
     expect(s.teams).toEqual(teams)
+    await s.loadTeams()
+    expect(s.teams).toEqual([])
   })
 })

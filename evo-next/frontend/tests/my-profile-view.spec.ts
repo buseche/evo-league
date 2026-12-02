@@ -13,8 +13,8 @@ vi.mock('@/composables/useNotify', async () => (await import('./notifyMock')).no
 
 const COUNTRIES = ['Chile', 'Spain']
 const TEAMS = [
-  { index: 0, name: 'Alpha', abbr: 'ALP', kind: 'club', renamed: false },
-  { index: 2, name: 'Beta', abbr: 'BET', kind: 'club', renamed: false },
+  { index: 0, name: 'Alpha', abbr: 'ALP' },
+  { index: 2, name: 'Beta', abbr: 'BET' },
 ]
 const problem = (status: number, detail: string) => jsonResponse({ type: 'about:blank', title: 'x', status, detail }, status)
 
@@ -26,19 +26,18 @@ function stubApi(profile: OwnerProfile, overrides: Record<string, Handler> = {})
     if (custom) return Promise.resolve(custom(init))
     if (key === 'GET /api/me/profile') return Promise.resolve(jsonResponse(profile))
     if (key === 'GET /api/countries') return Promise.resolve(jsonResponse(COUNTRIES))
-    if (key === 'GET /api/admin/patches') return Promise.resolve(jsonResponse([{ id: 3, name: 'p' }]))
-    if (key === 'GET /api/admin/patches/3/teams') return Promise.resolve(jsonResponse(TEAMS))
+    if (key === 'GET /api/teams') return Promise.resolve(jsonResponse(TEAMS))
     return Promise.resolve(problem(404, `unexpected ${key}`))
   })
   vi.stubGlobal('fetch', f)
   return f
 }
 
-async function mountView(profile: OwnerProfile, overrides: Record<string, Handler> = {}, permissions: string[] = []) {
+async function mountView(profile: OwnerProfile, overrides: Record<string, Handler> = {}) {
   const f = stubApi(profile, overrides)
   const pinia = createPinia()
   setActivePinia(pinia)
-  useAuthStore().user = { id: 5, name: 'ike', isAdmin: false, roles: [], permissions }
+  useAuthStore().user = { id: 5, name: 'ike', isAdmin: false, roles: [], permissions: [] }
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/me/profile', component: MyProfileView }, { path: '/players/:id', component: MyProfileView }] })
   await router.push('/me/profile')
   const w = mount(MyProfileView, { global: { plugins: [pinia, router] } })
@@ -67,7 +66,7 @@ beforeEach(() => {
 describe('MyProfileView form', () => {
   it('loads from /api/me/* only and prefills the form', async () => {
     const { w, f } = await mountView(ownerProfile())
-    expect(f.mock.calls.every((c) => String(c[0]).startsWith('/api/me/') || c[0] === '/api/countries')).toBe(true)
+    expect(f.mock.calls.every((c) => String(c[0]).startsWith('/api/me/') || c[0] === '/api/countries' || c[0] === '/api/teams')).toBe(true)
     expect((w.find('[data-test="alias"]').element as HTMLInputElement).value).toBe('Zizou')
     expect((w.find('[data-test="message"]').element as HTMLInputElement).value).toBe('hola')
     expect((w.find('[data-test="nationality"]').element as HTMLSelectElement).value).toBe('Spain')
@@ -105,22 +104,33 @@ describe('MyProfileView form', () => {
     expect(notify.success).not.toHaveBeenCalled()
   })
 
-  it('lets a manager pick favourite teams from the newest patch and rejects duplicates', async () => {
-    const { w, f } = await mountView(ownerProfile({ favTeams: [null, null] }), { 'PUT /api/me/profile': () => jsonResponse(ownerProfile()) }, ['patches.manage'])
+  it('lets any member pick favourite teams from /api/teams and never calls the admin api', async () => {
+    const { w, f } = await mountView(ownerProfile({ favTeams: [null, null] }), { 'PUT /api/me/profile': () => jsonResponse(ownerProfile()) })
     const selects = w.findAll('[data-test="team"]')
     expect(selects).toHaveLength(2)
+    expect(selects[0]!.findAll('option').map((o) => o.text())).toContain('BET Beta')
     await selects[0]!.setValue('2')
-    await selects[1]!.setValue('')
     await w.find('form[data-test="profile-form"]').trigger('submit')
     await flushPromises()
     expect(JSON.parse(calls(f, 'PUT', '/api/me/profile')[0]?.[1].body)).toMatchObject({ favTeam1: 2 })
-    expect(calls(f, 'GET', '/api/admin/patches/3/teams')).toHaveLength(1)
+    expect(f.mock.calls.some((c) => String(c[0]).includes('/api/admin/'))).toBe(false)
   })
 
-  it('without patches.manage it never calls the admin api and keeps the current picks', async () => {
-    const { w, f } = await mountView(ownerProfile())
-    expect(calls(f, 'GET', '/api/admin/patches')).toHaveLength(0)
-    expect(w.find('[data-test="team"]').findAll('option').map((o) => o.text())).toContain('ALP Alpha')
+  it('keeps unsaved edits when the avatar is uploaded or deleted', async () => {
+    const { w } = await mountView(ownerProfile({ avatarUrl: '/api/me/avatar?v=abc' }), {
+      'PUT /api/me/avatar': () => jsonResponse({ avatarUrl: '/api/me/avatar?v=new' }),
+      'DELETE /api/me/avatar': () => new Response(null, { status: 204 }),
+    })
+    await w.find('[data-test="alias"]').setValue('Draft')
+    await pick(w, 'image/png')
+    await w.find('[data-test="avatar-upload"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test="avatar-img"]').attributes('src')).toBe('/api/me/avatar?v=new')
+    expect((w.find('[data-test="alias"]').element as HTMLInputElement).value).toBe('Draft')
+    await w.find('[data-test="avatar-delete"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test="avatar-img"]').exists()).toBe(false)
+    expect((w.find('[data-test="alias"]').element as HTMLInputElement).value).toBe('Draft')
   })
 
   it('links to the public page of the player', async () => {

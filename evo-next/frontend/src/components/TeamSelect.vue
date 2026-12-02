@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { PatchTeam } from '@/api/types'
+import type { TeamPick } from '@/api/profileTypes'
 
-const props = defineProps<{ teams: PatchTeam[]; modelValue: number | null; usedIndexes: number[] }>()
+const props = defineProps<{ teams: TeamPick[]; modelValue: number | null; usedIndexes: number[] }>()
 const emit = defineEmits<{ 'update:modelValue': [index: number | null] }>()
 
 const filter = ref('')

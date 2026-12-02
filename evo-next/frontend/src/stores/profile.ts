@@ -2,9 +2,7 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api/client'
 import * as api from '@/api/profiles'
-import { fetchPatchTeams, fetchPatches } from '@/api/patches'
-import type { OwnerProfile, ProfileUpdate, PublicProfile } from '@/api/profileTypes'
-import type { PatchTeam } from '@/api/types'
+import type { OwnerProfile, ProfileUpdate, PublicProfile, TeamPick } from '@/api/profileTypes'
 
 const messageOf = (e: unknown): string => (e instanceof ApiError ? e.detail : 'Error inesperado')
 
@@ -13,7 +11,7 @@ export const useProfileStore = defineStore('profile', () => {
   const notFound = ref(false)
   const me = ref<OwnerProfile | null>(null)
   const countries = ref<string[]>([])
-  const teams = ref<PatchTeam[]>([])
+  const teams = ref<TeamPick[]>([])
   const loading = ref(false)
   const saving = ref(false)
   const avatarBusy = ref(false)
@@ -53,13 +51,10 @@ export const useProfileStore = defineStore('profile', () => {
     }
   }
 
-  // Team names come from the admin patches API; callers without access just keep the current picks.
+  // Quiet on failure: without the list the selects still show the current picks.
   async function loadTeams(): Promise<void> {
     try {
-      const patches = await fetchPatches()
-      const newest = (Array.isArray(patches) ? patches : []).reduce<number | null>((max, p) => (max === null || p.id > max ? p.id : max), null)
-      if (newest === null) return
-      const list = await fetchPatchTeams(newest)
+      const list = await api.fetchTeams()
       teams.value = Array.isArray(list) ? list : []
     } catch {
       teams.value = []

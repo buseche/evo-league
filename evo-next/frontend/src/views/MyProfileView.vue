@@ -1,30 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import type { PatchTeam } from '@/api/types'
 import AvatarPanel from '@/components/AvatarPanel.vue'
 import SanctionBanner from '@/components/SanctionBanner.vue'
 import SixProfilesTable from '@/components/SixProfilesTable.vue'
 import TeamSelect from '@/components/TeamSelect.vue'
 import TrophiesPanel from '@/components/TrophiesPanel.vue'
 import { useNotify } from '@/composables/useNotify'
-import { useAuthStore } from '@/stores/auth'
 import { useProfileStore } from '@/stores/profile'
 import { ALIAS_MAX, MESSAGE_MAX, toProfileUpdate, validateProfileForm, type ProfileErrors, type ProfileFormState } from '@/utils/profileForm'
 
 const store = useProfileStore()
-const auth = useAuthStore()
 const notify = useNotify()
 const { me, countries, teams, loading, saving, error, saveError } = storeToRefs(store)
 
 const form = reactive<ProfileFormState>({ alias: '', message: '', nationality: '', country: '', favTeam1: null, favTeam2: null })
 const errors = ref<ProfileErrors>({})
 
-// Members without patches.manage cannot read the patch list, so they only see their current picks.
-const teamOptions = computed<PatchTeam[]>(() => {
-  if (teams.value.length) return teams.value
-  return (me.value?.favTeams ?? []).flatMap((t) => (t ? [{ index: t.index, name: t.name, abbr: t.abbr, kind: 'club' as const, renamed: false }] : []))
-})
 const usedFor = (other: number | null) => (other === null ? [] : [other])
 
 function fillForm(): void {
@@ -45,9 +37,9 @@ async function submit(): Promise<void> {
   }
 }
 
-watch(me, fillForm)
 onMounted(async () => {
-  if (await store.loadMe() && auth.can('patches.manage')) await store.loadTeams()
+  const [loaded] = await Promise.all([store.loadMe(), store.loadTeams()])
+  if (loaded) fillForm()
 })
 </script>
 
@@ -98,8 +90,8 @@ onMounted(async () => {
               </div>
               <div class="form-group">
                 <span class="d-block mb-1">Equipos favoritos</span>
-                <TeamSelect v-model="form.favTeam1" :teams="teamOptions" :used-indexes="usedFor(form.favTeam2)" class="mr-2" />
-                <TeamSelect v-model="form.favTeam2" :teams="teamOptions" :used-indexes="usedFor(form.favTeam1)" />
+                <TeamSelect v-model="form.favTeam1" :teams="teams" :used-indexes="usedFor(form.favTeam2)" class="mr-2" />
+                <TeamSelect v-model="form.favTeam2" :teams="teams" :used-indexes="usedFor(form.favTeam1)" />
                 <div v-if="errors.favTeams" class="text-danger small" data-test="err-teams">{{ errors.favTeams }}</div>
               </div>
               <div v-if="saveError" class="alert alert-danger mb-0" data-test="save-error">{{ saveError }}</div>

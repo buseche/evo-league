@@ -183,6 +183,16 @@ describe('MyProfileView avatar', () => {
     expect(w.find('[data-test="avatar-error"]').text()).toContain('unsupported image type')
   })
 
+  it('clears a previous upload error when a new file is picked', async () => {
+    const { w } = await mountView(ownerProfile(), { 'PUT /api/me/avatar': () => problem(415, 'unsupported image type') })
+    await pick(w, 'image/png')
+    await w.find('[data-test="avatar-upload"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test="avatar-error"]').exists()).toBe(true)
+    await pick(w, 'image/png')
+    expect(w.find('[data-test="avatar-error"]').exists()).toBe(false)
+  })
+
   it('asks for confirmation before deleting and honours a cancel', async () => {
     const del = () => new Response(null, { status: 204 })
     const { w, f } = await mountView(ownerProfile({ avatarUrl: '/api/me/avatar?v=abc' }), { 'DELETE /api/me/avatar': del })
@@ -213,6 +223,12 @@ describe('MyProfileView trophies and sanction', () => {
     expect(a.w.find('[data-test="trophies"] a').attributes('href')).toBe('/tournaments/9')
     const b = await mountView(ownerProfile())
     expect(b.w.find('[data-test="trophies-empty"]').exists()).toBe(true)
+  })
+
+  it('renders two awards that share type and title', async () => {
+    const award = { type: 'mvp', title: 'MVP', image: 'x.gif' }
+    const { w } = await mountView(ownerProfile({ trophies: { seasonMedals: [], tournamentTitles: [], awards: [award, award] } }))
+    expect(w.findAll('[data-test="award"]')).toHaveLength(2)
   })
 
   it('shows the sanction banner with reason, expiry and a safe forum link', async () => {

@@ -62,6 +62,12 @@ describe('PlayerProfileView', () => {
     expect(w.find('[data-test="not-found"]').exists()).toBe(true)
   })
 
+  it.each(['1e3', '0x10', '1.0', '-1', '0', '+5', '%205'])('rejects the raw id %s without calling the API', async (raw) => {
+    const { w, f } = await mountAt(`/players/${raw}`, jsonResponse(publicProfile()))
+    expect(f).not.toHaveBeenCalled()
+    expect(w.find('[data-test="not-found"]').exists()).toBe(true)
+  })
+
   it('reloads when navigating to another player', async () => {
     const { f, router } = await mountAt('/players/5', jsonResponse(publicProfile()))
     await router.push('/players/6')

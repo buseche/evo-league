@@ -28,7 +28,7 @@ const place = (position: number) => `${position}.º puesto`
         </ul>
         <h6 v-if="trophies.awards.length">Premios</h6>
         <ul class="list-unstyled mb-0">
-          <li v-for="a in trophies.awards" :key="`${a.type}-${a.title}`" data-test="award"><i class="fas fa-award text-warning mr-1" />{{ a.title }}</li>
+          <li v-for="(a, i) in trophies.awards" :key="`${a.type}-${a.title}-${i}`" data-test="award"><i class="fas fa-award text-warning mr-1" />{{ a.title }}</li>
         </ul>
       </template>
     </div>

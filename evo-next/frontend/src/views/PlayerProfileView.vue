@@ -11,8 +11,10 @@ const route = useRoute()
 const store = useProfileStore()
 const { publicProfile, notFound, loading, error } = storeToRefs(store)
 
-const id = computed(() => Number(route.params.id))
-const invalidId = computed(() => !Number.isInteger(id.value) || id.value <= 0)
+// Validated on the raw param: Number() would accept "1e3", "0x10" or "1.0" as ids.
+const rawId = computed(() => String(route.params.id))
+const id = computed(() => Number(rawId.value))
+const invalidId = computed(() => !/^\d+$/.test(rawId.value) || !Number.isSafeInteger(id.value) || id.value <= 0)
 const record = computed(() => publicProfile.value?.tournamentRecord)
 
 // Same component instance is reused when following a link to another player.

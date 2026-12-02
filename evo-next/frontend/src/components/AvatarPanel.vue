@@ -27,6 +27,7 @@ function onFile(e: Event): void {
   const picked = (e.target as HTMLInputElement).files?.[0] ?? null
   clearPick()
   fileError.value = null
+  avatarError.value = null
   if (!picked) return
   fileError.value = validateAvatar(picked)
   if (fileError.value) return

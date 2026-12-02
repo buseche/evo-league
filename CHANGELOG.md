@@ -31,6 +31,13 @@ a `0.1.0` antes de etiquetar.
   es utf8 de 3 bytes.
   `GET /api/teams` (solo requiere sesion, sin permisos; `/api/countries` sigue siendo anonimo porque es una lista estatica) lista los equipos elegibles como favoritos
   (`index`, `name`, `abbr`; un registro por indice, con el nombre del parche mas reciente).
+- Perfil de jugador en el frontend de `evo-next`. `/players/:id` muestra solo el nombre y las
+  estadisticas del endpoint (solo miembros autenticados), y los nombres de jugador de clasificaciones, calendario y
+  cuadro de los torneos enlazan a esa pagina. `/me/profile` (entrada de menu "Mi perfil") permite
+  editar alias, mensaje, nacionalidad, pais y equipos favoritos con la misma validacion que el
+  backend, subir, reemplazar o eliminar el avatar (PNG/JPEG/GIF, maximo 512 KB) y muestra los
+  trofeos y la sancion activa. Los equipos favoritos se eligen con `GET /api/teams`, disponible para
+  cualquier miembro.
 - Formatos de torneo configurables en la API de `evo-next` (migracion `0008`): una liga o grupos
   como fase 1 y una fase final opcional (`finalFormat`: `none`, `knockout` o `league`), eliminatoria
   a ida y vuelta (`knockoutLegs`, `finalLegs`), partido por el tercer puesto (`thirdPlace`) y liguilla

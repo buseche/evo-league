@@ -97,6 +97,11 @@ async function onLogout(): Promise<void> {
                 <i class="nav-icon fas fa-trophy" /><p>Torneos</p>
               </RouterLink>
             </li>
+            <li class="nav-item">
+              <RouterLink to="/me/profile" class="nav-link" active-class="active" @click="closeOverlay">
+                <i class="nav-icon fas fa-id-card" /><p>Mi perfil</p>
+              </RouterLink>
+            </li>
             <li v-if="adminEntries.length" class="nav-header" data-test="admin-header">ADMIN</li>
             <li v-for="e in adminEntries" :key="e.to" class="nav-item">
               <RouterLink :to="e.to" class="nav-link" active-class="active" @click="closeOverlay">

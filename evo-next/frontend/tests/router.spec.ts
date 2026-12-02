@@ -44,6 +44,17 @@ describe('router guards', () => {
     expect(router.currentRoute.value.path).toBe('/')
   })
 
+  describe('profile routes', () => {
+    it.each([['/me/profile', 'my-profile'], ['/players/5', 'player-profile']])('%s needs a session but no permission', async (path, name) => {
+      const guest = setup(null)
+      await guest.push(path)
+      expect(guest.currentRoute.value.path).toBe('/login')
+      const member = setup(sessionUser([]))
+      await member.push(path)
+      expect(member.currentRoute.value.name).toBe(name)
+    })
+  })
+
   describe('permission matrix', () => {
     const ALL = ['tournaments.manage', 'patches.manage', 'lobbies.manage', 'server.restart', 'branding.manage', 'players.approve', 'players.ban', 'roles.manage']
     const routes: Array<[string, string, string[]]> = [

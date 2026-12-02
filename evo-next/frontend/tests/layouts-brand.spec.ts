@@ -159,3 +159,11 @@ describe('App', () => {
     expect(document.title).toBe('Mi Liga')
   })
 })
+
+describe('AdminLayout menu', () => {
+  it('links "Mi perfil" for every signed-in user', async () => {
+    const w = await mountWith(AdminLayout, noLogo)
+    const link = w.findAll('a').find((a) => a.text().includes('Mi perfil'))
+    expect(link?.attributes('href')).toBe('/me/profile')
+  })
+})

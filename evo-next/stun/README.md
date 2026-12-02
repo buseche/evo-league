@@ -4,8 +4,9 @@ Minimal UDP STUN responder that mimics `stun.pes6.es` (RFC 3489, Vovida 0.96) fo
 The client uses it to discover its public UDP ip:port, which Sixserver relays to room peers.
 
 Replies to Binding Requests only, with MAPPED-ADDRESS, SOURCE-ADDRESS, CHANGED-ADDRESS,
-XOR-MAPPED-ADDRESS (legacy 0x8020) and SOFTWARE. Requests with CHANGE-REQUEST flags and malformed
-packets are dropped silently, like pes6.es does.
+XOR-MAPPED-ADDRESS (legacy 0x8020, XORed with the first 4 bytes of the transaction id, as Vovida
+does) and SOFTWARE (`Vovida.org 0.96`). Like pes6.es, a CHANGE-REQUEST with only "change IP" (0x4)
+is answered from the same socket; one with "change port" (0x2) and malformed packets are dropped.
 
 ## Environment
 

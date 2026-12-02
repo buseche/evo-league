@@ -49,14 +49,34 @@ async fn replies_with_client_address_and_echoed_txid() {
     // SOURCE-ADDRESS carries the public ip and the receiving port.
     assert_eq!(&buf[38..40], &server_addr.port().to_be_bytes());
     assert_eq!(&buf[40..44], &[203, 0, 113, 9]);
-    assert_eq!(len, 80);
+    assert_eq!(len, 88);
 }
 
 #[tokio::test]
-async fn change_request_gets_no_reply() {
+async fn change_ip_request_is_answered_from_same_socket() {
     let server_addr = start_server().await;
     let client = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let change = [0x00, 0x03, 0x00, 0x04, 0, 0, 0, 0x06];
+    let change = [0x00, 0x03, 0x00, 0x04, 0, 0, 0, 0x04];
+    client
+        .send_to(&binding_request(&change), server_addr)
+        .await
+        .unwrap();
+
+    let mut buf = [0u8; 512];
+    let (len, from) = timeout(Duration::from_secs(1), client.recv_from(&mut buf))
+        .await
+        .expect("server must reply")
+        .unwrap();
+    assert_eq!(from, server_addr);
+    assert_eq!(&buf[0..2], &[0x01, 0x01]);
+    assert_eq!(len, 88);
+}
+
+#[tokio::test]
+async fn change_port_request_gets_no_reply() {
+    let server_addr = start_server().await;
+    let client = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let change = [0x00, 0x03, 0x00, 0x04, 0, 0, 0, 0x02];
     client
         .send_to(&binding_request(&change), server_addr)
         .await

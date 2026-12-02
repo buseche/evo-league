@@ -32,10 +32,12 @@ fn rfc5389_request_echoes_cookie_inside_txid() {
 }
 
 #[test]
-fn change_request_flags_are_dropped() {
-    for flags in [0x4, 0x2, 0x6] {
+fn change_ip_is_answered_but_change_port_is_dropped() {
+    let buf = request(BINDING_REQUEST, &change_request(0x4));
+    assert_eq!(parse_request(&buf), Ok(TXID));
+    for flags in [0x2, 0x6] {
         let buf = request(BINDING_REQUEST, &change_request(flags));
-        assert_eq!(parse_request(&buf), Err(ParseError::ChangeRequested));
+        assert_eq!(parse_request(&buf), Err(ParseError::ChangePortRequested));
     }
 }
 
@@ -90,8 +92,8 @@ fn non_binding_type_is_dropped() {
 fn response_layout_matches_hand_computed_bytes() {
     let client = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 54321);
     let resp = build_response(&TXID, client, Ipv4Addr::new(203, 0, 113, 9), 3478);
-    assert_eq!(resp.len(), 80);
-    assert_eq!(&resp[0..4], &[0x01, 0x01, 0x00, 60]);
+    assert_eq!(resp.len(), 88);
+    assert_eq!(&resp[0..4], &[0x01, 0x01, 0x00, 68]);
     assert_eq!(&resp[4..20], &TXID);
     // MAPPED-ADDRESS: 192.0.2.1:54321 (0xD431)
     assert_eq!(&resp[20..32], &[0, 1, 0, 8, 0, 1, 0xD4, 0x31, 192, 0, 2, 1]);
@@ -101,14 +103,15 @@ fn response_layout_matches_hand_computed_bytes() {
     assert_eq!(&resp[36..44], &own);
     assert_eq!(&resp[44..48], &[0, 5, 0, 8]);
     assert_eq!(&resp[48..56], &own);
-    // XOR-MAPPED-ADDRESS: port 0xD431^0x2112=0xF523, ip c0000201^2112a442=e112a643
+    // XOR-MAPPED-ADDRESS, keyed by txid[0..4] = "0123" = 0x30313233 (Vovida):
+    // port 0xD431^0x3031=0xE400, ip c0000201^30313233=f0313032
     assert_eq!(
         &resp[56..68],
-        &[0x80, 0x20, 0, 8, 0, 1, 0xF5, 0x23, 0xE1, 0x12, 0xA6, 0x43]
+        &[0x80, 0x20, 0, 8, 0, 1, 0xE4, 0x00, 0xF0, 0x31, 0x30, 0x32]
     );
     // SOFTWARE
-    assert_eq!(&resp[68..72], &[0x80, 0x22, 0, 8]);
-    assert_eq!(&resp[72..80], b"evo-stun");
+    assert_eq!(&resp[68..72], &[0x80, 0x22, 0, 16]);
+    assert_eq!(&resp[72..88], b"Vovida.org 0.96\0");
 }
 
 #[test]

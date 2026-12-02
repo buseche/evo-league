@@ -15,8 +15,9 @@ const ATTR_SOFTWARE: u16 = 0x8022;
 
 const HEADER_LEN: usize = 20;
 const MAX_PAYLOAD: usize = 548;
-const CHANGE_FLAGS_MASK: u32 = 0x0000_0006;
-const SOFTWARE_NAME: &[u8] = b"evo-stun";
+// Same banner as the reference Vovida stund (pes6.es), NUL-terminated to 16 bytes.
+const CHANGE_PORT_FLAG: u32 = 0x0000_0002;
+const SOFTWARE_NAME: &[u8] = b"Vovida.org 0.96\0";
 
 pub type TransactionId = [u8; 16];
 
@@ -30,8 +31,8 @@ pub enum ParseError {
     BadLength,
     #[error("malformed attribute")]
     BadAttribute,
-    #[error("CHANGE-REQUEST flags are not supported")]
-    ChangeRequested,
+    #[error("CHANGE-REQUEST with the change-port flag is not answered")]
+    ChangePortRequested,
 }
 
 pub fn parse_request(buf: &[u8]) -> Result<TransactionId, ParseError> {
@@ -72,10 +73,12 @@ fn check_attributes(mut attrs: &[u8]) -> Result<(), ParseError> {
     Ok(())
 }
 
+// Matches what stun.pes6.es does: "change IP" (0x4) alone is answered from the same
+// socket, any request with "change port" (0x2) gets no reply.
 fn check_change_request(value: &[u8]) -> Result<(), ParseError> {
     let bytes: [u8; 4] = value.try_into().map_err(|_| ParseError::BadAttribute)?;
-    if u32::from_be_bytes(bytes) & CHANGE_FLAGS_MASK != 0 {
-        return Err(ParseError::ChangeRequested);
+    if u32::from_be_bytes(bytes) & CHANGE_PORT_FLAG != 0 {
+        return Err(ParseError::ChangePortRequested);
     }
     Ok(())
 }
@@ -87,8 +90,11 @@ pub fn build_response(
     local_port: u16,
 ) -> Vec<u8> {
     let own = SocketAddrV4::new(public_ip, local_port);
-    let xor_port = client.port() ^ (MAGIC_COOKIE >> 16) as u16;
-    let xor_ip = Ipv4Addr::from(u32::from(*client.ip()) ^ MAGIC_COOKIE);
+    // Vovida stund XORs with the first 4 bytes of the transaction id (pre-RFC 5389
+    // draft). For RFC 5389 clients those bytes are the magic cookie, so both agree.
+    let key = u32::from_be_bytes([txid[0], txid[1], txid[2], txid[3]]);
+    let xor_port = client.port() ^ (key >> 16) as u16;
+    let xor_ip = Ipv4Addr::from(u32::from(*client.ip()) ^ key);
     let mut payload = Vec::with_capacity(60);
     push_address(
         &mut payload,
@@ -97,7 +103,7 @@ pub fn build_response(
         client.port(),
     );
     push_address(&mut payload, ATTR_SOURCE_ADDRESS, own.ip(), own.port());
-    // CHANGED-ADDRESS points at ourselves because CHANGE-REQUEST is never honoured.
+    // Like pes6.es: CHANGED-ADDRESS points at ourselves (single IP, single socket).
     push_address(&mut payload, ATTR_CHANGED_ADDRESS, own.ip(), own.port());
     push_address(&mut payload, ATTR_XOR_MAPPED_ADDRESS, &xor_ip, xor_port);
     push_attr(&mut payload, ATTR_SOFTWARE, SOFTWARE_NAME);

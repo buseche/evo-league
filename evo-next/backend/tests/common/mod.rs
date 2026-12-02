@@ -13,6 +13,7 @@ use sqlx::MySqlPool;
 use tower::ServiceExt;
 
 pub mod access;
+pub mod formats;
 pub mod lobbies;
 pub mod members;
 pub mod patches;

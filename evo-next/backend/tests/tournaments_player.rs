@@ -50,6 +50,7 @@ async fn list_is_newest_first_with_entry_counts() {
             "finalLeagueLegs",
             "finalLegs",
             "groupLegs",
+            "groupStage",
             "id",
             "knockoutLegs",
             "name",

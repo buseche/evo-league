@@ -16,9 +16,12 @@ fn invalid(msg: &str) -> AppError {
 #[serde(rename_all = "camelCase")]
 pub struct NewTournamentBody {
     pub name: String,
-    pub num_groups: i64,
-    pub qualifiers_per_group: i64,
-    pub group_legs: i64,
+    /// Omitted (true) keeps the legacy shape; false is a pure knockout and ignores the three
+    /// phase 1 numbers below.
+    pub group_stage: Option<bool>,
+    pub num_groups: Option<i64>,
+    pub qualifiers_per_group: Option<i64>,
+    pub group_legs: Option<i64>,
     pub starts_at: Option<String>,
     pub patch_id: Option<i64>,
     /// Omitted fields keep the legacy shape: single-leg knockout, no third place.
@@ -43,6 +46,10 @@ fn small(v: i64) -> u8 {
 }
 
 fn parse_format(b: &NewTournamentBody) -> Result<TournamentFormat, AppError> {
+    if b.group_stage == Some(false) {
+        return parse_knockout_only(b);
+    }
+    let required = |v: Option<i64>, msg: &str| v.ok_or_else(|| invalid(msg));
     let one = |v: Option<i64>| small(v.unwrap_or(1));
     let kind = b.final_format.as_deref().unwrap_or("knockout");
     let final_phase = FinalPhase::from_columns(
@@ -55,12 +62,35 @@ fn parse_format(b: &NewTournamentBody) -> Result<TournamentFormat, AppError> {
     .ok_or_else(|| invalid("finalFormat must be none, knockout or league"))?;
     let format = TournamentFormat {
         phase1: Phase1 {
-            num_groups: small(b.num_groups),
-            qualifiers_per_group: small(b.qualifiers_per_group),
-            legs: small(b.group_legs),
+            num_groups: small(required(b.num_groups, "numGroups is required")?),
+            qualifiers_per_group: small(required(
+                b.qualifiers_per_group,
+                "qualifiersPerGroup is required",
+            )?),
+            legs: small(required(b.group_legs, "groupLegs is required")?),
         },
         final_phase,
+        group_stage: true,
     };
+    format.validate().map_err(|e| invalid(e.0))?;
+    Ok(format)
+}
+
+fn parse_knockout_only(b: &NewTournamentBody) -> Result<TournamentFormat, AppError> {
+    if b.final_format.as_deref().is_some_and(|k| k != "knockout") {
+        return Err(invalid(
+            "a tournament without a group stage must be a knockout",
+        ));
+    }
+    if b.final_league_legs.is_some() {
+        return Err(invalid("finalLeagueLegs does not apply to a knockout"));
+    }
+    let one = |v: Option<i64>| small(v.unwrap_or(1));
+    let format = TournamentFormat::knockout_only(
+        one(b.knockout_legs),
+        one(b.final_legs),
+        b.third_place.unwrap_or(false),
+    );
     format.validate().map_err(|e| invalid(e.0))?;
     Ok(format)
 }
@@ -163,9 +193,10 @@ mod tests {
     fn body() -> NewTournamentBody {
         NewTournamentBody {
             name: " Cup ".into(),
-            num_groups: 2,
-            qualifiers_per_group: 2,
-            group_legs: 1,
+            group_stage: None,
+            num_groups: Some(2),
+            qualifiers_per_group: Some(2),
+            group_legs: Some(1),
             starts_at: None,
             patch_id: None,
             final_format: None,
@@ -188,14 +219,14 @@ mod tests {
         let cases: Vec<Mutation> = vec![
             Box::new(|b| b.name = "  ".into()),
             Box::new(|b| b.name = "x".repeat(101)),
-            Box::new(|b| b.num_groups = 0),
-            Box::new(|b| b.num_groups = 9),
-            Box::new(|b| b.qualifiers_per_group = 0),
-            Box::new(|b| b.qualifiers_per_group = 5),
-            Box::new(|b| b.group_legs = 3),
+            Box::new(|b| b.num_groups = Some(0)),
+            Box::new(|b| b.num_groups = Some(9)),
+            Box::new(|b| b.qualifiers_per_group = Some(0)),
+            Box::new(|b| b.qualifiers_per_group = Some(5)),
+            Box::new(|b| b.group_legs = Some(3)),
             Box::new(|b| {
-                b.num_groups = 1;
-                b.qualifiers_per_group = 1;
+                b.num_groups = Some(1);
+                b.qualifiers_per_group = Some(1);
             }),
             Box::new(|b| b.starts_at = Some("soon".into())),
             Box::new(|b| b.patch_id = Some(0)),
@@ -205,6 +236,41 @@ mod tests {
             mutate(&mut b);
             assert!(matches!(validate_new(b), Err(AppError::Unprocessable(_))));
         }
+    }
+
+    #[test]
+    fn group_stage_numbers_are_required_unless_knockout_only() {
+        let mut b = body();
+        b.num_groups = None;
+        assert!(matches!(validate_new(b), Err(AppError::Unprocessable(_))));
+        let mut b = body();
+        b.group_stage = Some(false);
+        b.num_groups = None;
+        b.qualifiers_per_group = None;
+        b.group_legs = None;
+        let v = validate_new(b).unwrap();
+        assert!(!v.format.group_stage);
+    }
+
+    #[test]
+    fn knockout_only_rejects_contradictory_final_format() {
+        let cases: Vec<Mutation> = vec![
+            Box::new(|b| b.final_format = Some("league".into())),
+            Box::new(|b| b.final_format = Some("none".into())),
+            Box::new(|b| b.final_league_legs = Some(2)),
+            Box::new(|b| b.knockout_legs = Some(3)),
+        ];
+        for mutate in cases {
+            let mut b = body();
+            b.group_stage = Some(false);
+            mutate(&mut b);
+            assert!(matches!(validate_new(b), Err(AppError::Unprocessable(_))));
+        }
+        let mut b = body();
+        b.group_stage = Some(false);
+        b.final_format = Some("knockout".into());
+        b.third_place = Some(true);
+        assert!(validate_new(b).is_ok());
     }
 
     #[test]

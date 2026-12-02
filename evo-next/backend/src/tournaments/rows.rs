@@ -20,6 +20,7 @@ pub struct TournamentRow {
     pub final_legs: i64,
     pub final_league_legs: i64,
     pub third_place: bool,
+    pub group_stage: bool,
 }
 
 impl TournamentRow {

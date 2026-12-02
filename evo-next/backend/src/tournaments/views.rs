@@ -24,6 +24,7 @@ pub struct TournamentView {
     pub final_legs: i64,
     pub final_league_legs: i64,
     pub third_place: bool,
+    pub group_stage: bool,
 }
 
 impl From<TournamentRow> for TournamentView {
@@ -44,6 +45,7 @@ impl From<TournamentRow> for TournamentView {
             final_legs: r.final_legs,
             final_league_legs: r.final_league_legs,
             third_place: r.third_place,
+            group_stage: r.group_stage,
         }
     }
 }

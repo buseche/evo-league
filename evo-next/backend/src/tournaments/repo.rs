@@ -16,7 +16,8 @@ const TOURNAMENT_SELECT: &str = "SELECT CAST(t.id AS SIGNED) AS id, t.name AS na
      (SELECT p.name FROM evo_patches p WHERE p.id = t.patch_id) AS patch_name, \
      CAST(t.final_format AS CHAR) AS final_format, CAST(t.knockout_legs AS SIGNED) AS knockout_legs, \
      CAST(t.final_legs AS SIGNED) AS final_legs, \
-     CAST(t.final_league_legs AS SIGNED) AS final_league_legs, t.third_place <> 0 AS third_place \
+     CAST(t.final_league_legs AS SIGNED) AS final_league_legs, t.third_place <> 0 AS third_place, \
+     t.group_stage <> 0 AS group_stage \
      FROM evo_tournaments t";
 
 pub struct NewTournament<'a> {
@@ -38,8 +39,8 @@ pub async fn insert_tournament(
         t.format.final_phase.columns();
     let res = sqlx::query(
         "INSERT INTO evo_tournaments (name, num_groups, qualifiers_per_group, group_legs, \
-         final_format, knockout_legs, final_legs, final_league_legs, third_place, \
-         starts_at, patch_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, \
+         final_format, knockout_legs, final_legs, final_league_legs, third_place, group_stage, \
+         starts_at, patch_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \
          IF(? IS NULL, NULL, DATE_ADD('1970-01-01 00:00:00', INTERVAL ? SECOND)), ?, ?, \
          UTC_TIMESTAMP())",
     )
@@ -52,6 +53,7 @@ pub async fn insert_tournament(
     .bind(final_legs)
     .bind(league_legs)
     .bind(third_place)
+    .bind(t.format.group_stage)
     .bind(t.starts_at_epoch)
     .bind(t.starts_at_epoch)
     .bind(t.patch_id)
@@ -173,6 +175,19 @@ pub async fn insert_entry(
     .execute(conn)
     .await?;
     Ok(res.last_insert_id() as i64)
+}
+
+pub async fn set_seed(
+    conn: &mut MySqlConnection,
+    entry_id: i64,
+    seed: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE evo_tournament_entries SET seed = ? WHERE id = ?")
+        .bind(seed)
+        .bind(entry_id)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 pub async fn set_group_label(

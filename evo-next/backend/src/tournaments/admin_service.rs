@@ -8,6 +8,7 @@ use super::entries_input::EntryInput;
 use super::entry_teams;
 use super::errors::engine_error;
 use super::input::ValidNewTournament;
+use super::knockout_draw;
 use super::match_repo::{self, NewMatch};
 use super::repo::{self, NewTournament};
 use super::rows::{Status, TournamentRow};
@@ -103,6 +104,12 @@ async fn set_entries_once(
             "every player must exist and be approved".into(),
         ));
     }
+    if !t.group_stage && inputs.len() > knockout_draw::MAX_ENTRIES {
+        return Err(AppError::Unprocessable(format!(
+            "a knockout allows at most {} players",
+            knockout_draw::MAX_ENTRIES
+        )));
+    }
     entry_teams::validate_teams(&mut tx, t.patch_id, inputs).await?;
     repo::delete_entries(&mut tx, id).await?;
     for (i, e) in inputs.iter().enumerate() {
@@ -127,6 +134,12 @@ async fn draw_once(pool: &MySqlPool, id: i64, mode: DrawMode) -> Result<DetailVi
     let mut tx = pool.begin().await?;
     let t = lock_in_status(&mut tx, id, Status::Draft, "the draw was already made").await?;
     let entries = repo::list_entries(&mut tx, id).await?;
+    if !t.group_stage {
+        knockout_draw::draw(&mut tx, &t, &entries, mode, random_seed()?).await?;
+        let out = detail::load(&mut tx, id).await?;
+        tx.commit().await?;
+        return Ok(out);
+    }
     if (entries.len() as i64) < t.num_groups * 2 {
         return Err(AppError::Unprocessable(format!(
             "{} groups need at least {} players",

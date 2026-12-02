@@ -8,6 +8,7 @@ pub mod entries_input;
 pub mod entry_teams;
 pub mod errors;
 pub mod input;
+pub mod knockout_draw;
 pub mod knockout_result;
 pub mod linker;
 pub mod linker_repo;

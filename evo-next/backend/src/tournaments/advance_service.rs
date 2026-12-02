@@ -19,6 +19,14 @@ use crate::error::AppError;
 
 pub async fn advance_to_final(pool: &MySqlPool, id: i64) -> Result<DetailView, AppError> {
     let mut tx = pool.begin().await?;
+    let tournament = repo::find_tournament(&mut tx, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("tournament not found".into()))?;
+    if !tournament.group_stage {
+        return Err(AppError::Conflict(
+            "this tournament has no group stage to advance from".into(),
+        ));
+    }
     let t = lock_in_status(
         &mut tx,
         id,
@@ -104,14 +112,14 @@ async fn insert_final_league(
 }
 
 #[derive(Clone, Copy)]
-struct KnockoutLegs {
-    rounds: u8,
-    final_round: u8,
+pub(super) struct KnockoutLegs {
+    pub rounds: u8,
+    pub final_round: u8,
 }
 
 /// Writes one row per leg (home and away swapped on even legs). Byes are not expanded: the
 /// pre-decided slot stays a single played row. The third-place slot starts without participants.
-async fn insert_knockout(
+pub(super) async fn insert_knockout(
     conn: &mut MySqlConnection,
     tournament_id: i64,
     bracket: &Bracket,

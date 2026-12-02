@@ -343,4 +343,74 @@ describe('AdminTournamentManageView', () => {
     await flushPromises()
     expect(notify.success).toHaveBeenCalledWith('Eliminatoria generada')
   })
+
+  describe('knockout-only tournaments', () => {
+    const koOnly = (status: TournamentDetail['tournament']['status'], over: Partial<TournamentDetail> = {}) => {
+      const d = detailFixture({ standings: {}, ...over })
+      d.tournament.status = status
+      d.tournament.groupStage = false
+      d.tournament.numGroups = 1
+      d.entries = d.entries.map((e) => ({ ...e, groupLabel: null }))
+      return d
+    }
+
+    it('draft: needs only 2 players and labels the draw as a bracket', async () => {
+      const d = koOnly('draft')
+      d.entries = d.entries.slice(0, 1)
+      let w = await mountWith(d)
+      expect(w.find('[data-test="draw-random"]').attributes('disabled')).toBeDefined()
+      expect(w.find('[data-test="draw-random"]').text()).toBe('Sortear cuadro (aleatorio)')
+      expect(w.find('[data-test="draw-seeded"]').text()).toBe('Sortear cuadro (por orden)')
+      expect(w.text()).toContain('al menos 2 jugadores')
+      d.entries = koOnly('draft').entries.slice(0, 2)
+      w = await mountWith(d)
+      expect(w.find('[data-test="draw-random"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('draft: warns that third place needs 4 players but still lets the backend decide', async () => {
+      const d = koOnly('draft')
+      d.tournament.thirdPlace = true
+      d.entries = d.entries.slice(0, 3)
+      const w = await mountWith(d)
+      expect(w.find('[data-test="third-place-hint"]').exists()).toBe(true)
+      expect(w.find('[data-test="draw-random"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('draw posts the mode, toasts the bracket and surfaces a 422', async () => {
+      const d = koOnly('draft')
+      const f = vi.fn().mockImplementation((_u: string, init?: RequestInit) => Promise.resolve(jsonResponse(init?.method === 'PUT' || init?.method === 'POST' ? {} : d)))
+      const w = await mountWith(d, f)
+      await w.find('[data-test="draw-seeded"]').trigger('click')
+      await flushPromises()
+      expect(f.mock.calls.some((c) => c[0] === '/api/admin/tournaments/7/draw' && JSON.parse(c[1].body).mode === 'seeded')).toBe(true)
+      expect(notify.success).toHaveBeenCalledWith('Cuadro sorteado')
+
+      notify.success.mockClear()
+      const failing = vi.fn().mockImplementation((_u: string, init?: RequestInit) =>
+        Promise.resolve(init?.method === 'POST' ? jsonResponse({ type: 'x', title: 'E', status: 422, detail: 'El tercer puesto necesita al menos 4 inscripciones' }, 422) : jsonResponse(init?.method === 'PUT' ? {} : d)))
+      const w2 = await mountWith(d, failing)
+      await w2.find('[data-test="draw-random"]').trigger('click')
+      await flushPromises()
+      expect(w2.find('[data-test="error"]').text()).toContain('4 inscripciones')
+      expect(notify.success).not.toHaveBeenCalled()
+    })
+
+    it('knockout: no group panel nor advance button, bracket and third place editable', async () => {
+      const m = tMatch(3, { stage: 'knockout', groupLabel: null, homeEntryId: 1, awayEntryId: 2 })
+      const third = tie([tMatch(4, { stage: 'third_place', groupLabel: null, homeEntryId: 3, awayEntryId: 4 })])
+      const w = await mountWith(koOnly('knockout', { matches: [m], ties: [tie([m])], thirdPlace: third }))
+      expect(w.find('[data-test="panel-groups"]').exists()).toBe(false)
+      expect(w.find('[data-test="advance"]').exists()).toBe(false)
+      expect(w.find('[data-test="panel-draft"]').exists()).toBe(false)
+      expect(w.findAll('[data-test="panel-knockout"] [data-test="score-editor"]')).toHaveLength(2)
+    })
+
+    it('finished: shows the champion and keeps the bracket editable', async () => {
+      const m = tMatch(3, { stage: 'knockout', groupLabel: null, homeScore: 1, awayScore: 0, status: 'played', winnerEntryId: 1 })
+      const w = await mountWith(koOnly('finished', { matches: [m], ties: [tie([m])], champion: 1 }))
+      expect(w.find('[data-test="champion"]').text()).toContain('P1')
+      expect(w.find('[data-test="panel-groups"]').exists()).toBe(false)
+      expect(w.findAll('[data-test="panel-knockout"] [data-test="score-editor"]')).toHaveLength(1)
+    })
+  })
 })

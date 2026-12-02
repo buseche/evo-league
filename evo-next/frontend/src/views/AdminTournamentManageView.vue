@@ -34,11 +34,17 @@ const hasKnockout = computed(() => ties.value.length > 0 || thirdPlace.value !==
 const phase1Title = computed(() => (t.value?.numGroups === 1 ? 'Liga' : 'Fase de grupos'))
 // A league without final phase finishes on its last result, so /advance (409 from finished) never applies to it.
 const ADVANCED_TOAST = { knockout: 'Eliminatoria generada', league: 'Liguilla final generada' } as const
-const canAdvance = computed(() => t.value?.status === 'groups' && t.value.finalFormat !== 'none')
+const isKnockoutOnly = computed(() => t.value?.groupStage === false)
+const canAdvance = computed(() => !isKnockoutOnly.value && t.value?.status === 'groups' && t.value.finalFormat !== 'none')
 const groupsEditable = computed(() => t.value?.status === 'groups' || (t.value?.status === 'finished' && t.value.finalFormat === 'none'))
 const finalLeagueEditable = computed(() => t.value?.status === 'final_league' || t.value?.status === 'finished')
 const knockoutEditable = computed(() => t.value?.status === 'knockout' || t.value?.status === 'finished')
-const canDraw = computed(() => !!t.value && selected.value.length >= 2 * t.value.numGroups)
+const minPlayers = computed(() => (isKnockoutOnly.value ? 2 : 2 * (t.value?.numGroups ?? 1)))
+const MAX_KNOCKOUT_PLAYERS = 64
+const canDraw = computed(() => !!t.value && selected.value.length >= minPlayers.value && (!isKnockoutOnly.value || selected.value.length <= MAX_KNOCKOUT_PLAYERS))
+// The backend enforces this at draw time (422); the hint only anticipates it.
+const thirdPlaceHint = computed(() => isKnockoutOnly.value && t.value?.thirdPlace === true && selected.value.length < 4)
+const drawLabel = (mode: string) => (isKnockoutOnly.value ? `Sortear cuadro (${mode})` : `Sortear (${mode})`)
 const allGroupPlayed = computed(() => groupMatches.value.length > 0 && groupMatches.value.every((m) => m.status === 'played'))
 const champion = computed(() => (detail.value?.champion != null ? names.value[detail.value.champion] : null))
 
@@ -80,7 +86,7 @@ watch(
 
 async function draw(mode: 'random' | 'seeded'): Promise<void> {
   // Entries must be persisted first so the draw (and seed order) uses the picker state.
-  if ((await store.saveEntries(id, entries())) && (await store.draw(id, mode))) void notify.success('Grupos sorteados')
+  if ((await store.saveEntries(id, entries())) && (await store.draw(id, mode))) void notify.success(isKnockoutOnly.value ? 'Cuadro sorteado' : 'Grupos sorteados')
 }
 
 async function saveEntries(): Promise<void> {
@@ -116,9 +122,10 @@ onMounted(() => store.loadDetail(id))
           </PlayerPicker></div>
         <div class="card-footer">
           <button type="button" class="btn btn-secondary mr-2" :disabled="loading" data-test="save-entries" @click="saveEntries">Guardar lista</button>
-          <button type="button" class="btn btn-primary mr-2" :disabled="!canDraw || loading" data-test="draw-random" @click="draw('random')">Sortear (aleatorio)</button>
-          <button type="button" class="btn btn-primary" :disabled="!canDraw || loading" data-test="draw-seeded" @click="draw('seeded')">Sortear (por orden)</button>
-          <small v-if="!canDraw" class="text-muted ml-2">Se necesitan al menos {{ 2 * t.numGroups }} jugadores.</small>
+          <button type="button" class="btn btn-primary mr-2" :disabled="!canDraw || loading" data-test="draw-random" @click="draw('random')">{{ drawLabel('aleatorio') }}</button>
+          <button type="button" class="btn btn-primary" :disabled="!canDraw || loading" data-test="draw-seeded" @click="draw('seeded')">{{ drawLabel('por orden') }}</button>
+          <small v-if="!canDraw" class="text-muted ml-2">{{ isKnockoutOnly && selected.length > MAX_KNOCKOUT_PLAYERS ? `Máximo ${MAX_KNOCKOUT_PLAYERS} jugadores.` : `Se necesitan al menos ${minPlayers} jugadores.` }}</small>
+          <small v-if="thirdPlaceHint" class="text-warning ml-2" data-test="third-place-hint">El tercer puesto necesita al menos 4 jugadores; el sorteo lo rechazará con menos.</small>
         </div>
       </div>
 
@@ -126,7 +133,7 @@ onMounted(() => store.loadDetail(id))
         <i class="fas fa-trophy mr-2" />Campeón: <strong>{{ champion }}</strong>
       </div>
 
-      <div v-if="groupsEditable || ((t.status === 'final_league' || t.status === 'knockout' || t.status === 'finished') && groupMatches.length)" class="card" data-test="panel-groups">
+      <div v-if="!isKnockoutOnly && (groupsEditable || ((t.status === 'final_league' || t.status === 'knockout' || t.status === 'finished') && groupMatches.length))" class="card" data-test="panel-groups">
         <div class="card-header">
           <h3 class="card-title">{{ phase1Title }}</h3>
           <div v-if="canAdvance" class="card-tools">

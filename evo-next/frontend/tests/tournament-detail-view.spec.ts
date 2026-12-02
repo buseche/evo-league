@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TournamentDetailView from '@/views/TournamentDetailView.vue'
 import TournamentListView from '@/views/TournamentListView.vue'
-import { detailFixture, jsonResponse } from './fixtures'
+import { detailFixture, jsonResponse, standing, tMatch, tie } from './fixtures'
 
 async function mountAt(component: object, path: string, data: unknown) {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(data)))
@@ -47,6 +47,78 @@ describe('TournamentDetailView', () => {
 
   it('shows the champion banner', async () => {
     const w = await mountAt(TournamentDetailView, '/tournaments/7', detailFixture({ champion: 1 }))
+    expect(w.find('[data-test="champion"]').text()).toContain('P1')
+  })
+})
+
+describe('TournamentDetailView formats', () => {
+  const ko = (id: number, over = {}) => tMatch(id, { stage: 'knockout', groupLabel: null, ...over })
+
+  it('single-group tournaments title the table as a single standings table', async () => {
+    const w = await mountAt(TournamentDetailView, '/tournaments/7', detailFixture())
+    expect(w.find('[data-test="group"]').text()).toContain('Clasificación')
+  })
+
+  it('several groups keep one card per group', async () => {
+    const d = detailFixture()
+    d.tournament.numGroups = 2
+    d.standings = { A: d.standings.A!, B: [standing(3, 1)] }
+    const w = await mountAt(TournamentDetailView, '/tournaments/7', d)
+    expect(w.findAll('[data-test="group"]').map((g) => g.text().slice(0, 7))).toEqual(['Grupo A', 'Grupo B'])
+  })
+
+  it('a league without final phase highlights only the leader and shows no knockout or final league', async () => {
+    const d = detailFixture({ ties: [], matches: [tMatch(1, { status: 'played', homeScore: 1, awayScore: 0 })] })
+    d.tournament.finalFormat = 'none'
+    d.tournament.status = 'finished'
+    const w = await mountAt(TournamentDetailView, '/tournaments/7', d)
+    expect(w.findAll('.qualified')).toHaveLength(1)
+    expect(w.find('[data-test="knockout"]').exists()).toBe(false)
+    expect(w.find('[data-test="final-league"]').exists()).toBe(false)
+  })
+
+  it('renders the final league card with its table and fixtures', async () => {
+    const d = detailFixture({
+      ties: [],
+      matches: [tMatch(5, { stage: 'final_league', groupLabel: null, status: 'played', homeScore: 3, awayScore: 1 })],
+      finalStandings: [standing(1, 1), standing(2, 2, { points: 0 })],
+    })
+    d.tournament.finalFormat = 'league'
+    d.tournament.status = 'final_league'
+    const w = await mountAt(TournamentDetailView, '/tournaments/7', d)
+    const card = w.find('[data-test="final-league"]')
+    expect(card.exists()).toBe(true)
+    expect(card.findAll('[data-test="standing-row"]')).toHaveLength(2)
+    expect(card.findAll('[data-test="fixture"]')).toHaveLength(1)
+  })
+
+  it('shows aggregates and legs of two-legged ties in the bracket', async () => {
+    const legs = [
+      ko(10, { leg: 1, homeEntryId: 1, awayEntryId: 2, homeScore: 1, awayScore: 1, status: 'played' }),
+      ko(11, { leg: 2, homeEntryId: 2, awayEntryId: 1, homeScore: 0, awayScore: 0, status: 'played', winnerEntryId: 1 }),
+    ]
+    const d = detailFixture({ matches: legs, ties: [tie(legs)] })
+    const w = await mountAt(TournamentDetailView, '/tournaments/7', d)
+    const card = w.find('[data-test="knockout"]')
+    expect(card.findAll('[data-test="tie-leg"]')).toHaveLength(2)
+    expect(card.find('[data-test="tie-penalties"]').exists()).toBe(true)
+  })
+
+  it('renders third place in its own card, outside the bracket', async () => {
+    const third = ko(20, { stage: 'third_place', round: 2, homeEntryId: 2, awayEntryId: 4, homeScore: 2, awayScore: 1, winnerEntryId: 2, status: 'played' })
+    const d = detailFixture({ thirdPlace: tie([third]) })
+    const w = await mountAt(TournamentDetailView, '/tournaments/7', d)
+    const card = w.find('[data-test="third-place"]')
+    expect(card.text()).toContain('Tercer puesto')
+    expect(card.find('.winner').text()).toContain('P2')
+    expect(w.find('[data-test="knockout"]').find('[data-test="third-place"]').exists()).toBe(false)
+  })
+
+  it('shows the podium card only when a podium exists', async () => {
+    let w = await mountAt(TournamentDetailView, '/tournaments/7', detailFixture())
+    expect(w.find('[data-test="podium"]').exists()).toBe(false)
+    w = await mountAt(TournamentDetailView, '/tournaments/7', detailFixture({ champion: 1, podium: { first: 1, second: 2, third: 3 } }))
+    expect(w.find('[data-test="podium"]').text()).toContain('P3')
     expect(w.find('[data-test="champion"]').text()).toContain('P1')
   })
 })

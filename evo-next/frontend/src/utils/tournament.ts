@@ -35,7 +35,7 @@ export function groupByRound(matches: TournamentMatch[]): [number, TournamentMat
   return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([r, ms]) => [r, [...ms].sort((a, b) => a.slot - b.slot)])
 }
 
-export const phase1Title = (numGroups: number, label: string): string => (numGroups === 1 ? 'Liga' : `Grupo ${label}`)
+export const phase1Title = (numGroups: number, label: string): string => (numGroups === 1 ? 'Clasificación' : `Grupo ${label}`)
 
 const goalsOf = (entryId: number | null, legs: TournamentMatch[]): number =>
   legs.reduce((sum, l) => sum + (l.homeEntryId === entryId ? (l.homeScore ?? 0) : (l.awayScore ?? 0)), 0)

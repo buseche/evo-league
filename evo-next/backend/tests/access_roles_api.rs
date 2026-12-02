@@ -231,9 +231,14 @@ async fn search_finds_plain_players_and_paginates_by_player_id() {
     assert_eq!(p2.body["data"]["items"].as_array().unwrap().len(), 1);
     assert_eq!(p2.body["data"]["items"][0]["playerId"], ids[2]);
     assert!(p2.body["data"]["nextCursor"].is_null());
-    // LIKE wildcards in q are literals.
+    // LIKE wildcards in q are literals; scoped to this test's tag because other suites register
+    // players whose names really contain '%'.
     let r = e
-        .req("GET", "/api/admin/roles/assignments?q=%25", None)
+        .req(
+            "GET",
+            &format!("/api/admin/roles/assignments?q=pg{tag}%25"),
+            None,
+        )
         .await;
     assert!(r.body["data"]["items"].as_array().unwrap().is_empty());
 }

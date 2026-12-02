@@ -1,0 +1,5 @@
+# The integration tests share one MySQL schema and several suites reset shared tables
+# (lobbies, six_stats, admin roles), so tests inside a binary must not run in parallel.
+# Cargo already runs test binaries one after another.
+[env]
+RUST_TEST_THREADS = "1"

@@ -14,6 +14,8 @@ def stripZeros(s):
 
 
 def padWithZeros(s, total):
+    if s is None:
+        s = ''
     if isinstance(s, unicode):
         s = s.encode('utf-8', 'replace')
     ns = str(s[:total])

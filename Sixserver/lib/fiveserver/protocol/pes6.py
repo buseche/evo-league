@@ -841,7 +841,7 @@ class MainService(RosterHandler, pes5.MainService):
             thisLobby.addRoom(room)
             log.msg('Room created: %s' % str(room))
             try:
-                log.msg('Room created=%s user=%s profiles=%s ip=%s' % (str(room), self._user.username, ','.join([x.name for x in self._user.profiles]), self.addr.host))
+                log.msg('Room created=%s user=%s profiles=%s ip=%s' % (util.toUnicode(str(room)), self._user.username, ','.join([x.name for x in self._user.profiles]), self.addr.host))
             except:
                 log.msg("Error in createRoom_4310: %s" % sys.exc_info()[0])
                 exc_type, exc_value, exc_traceback = sys.exc_info()

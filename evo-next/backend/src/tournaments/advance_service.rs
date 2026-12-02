@@ -48,6 +48,12 @@ pub async fn advance_to_final(pool: &MySqlPool, id: i64) -> Result<DetailView, A
             third_place,
         } => {
             let qualifiers = phase_qualifiers(&entries, &matches, t.qualifiers_per_group)?;
+            if third_place && qualifiers.len() < 4 {
+                return Err(AppError::Unprocessable(format!(
+                    "a third-place match needs at least 4 qualifiers, only {} qualify",
+                    qualifiers.len()
+                )));
+            }
             let bracket = build_knockout(&qualifiers).map_err(engine_error)?;
             let legs = KnockoutLegs {
                 rounds: knockout_legs,

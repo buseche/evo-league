@@ -123,3 +123,20 @@ async fn advance_is_refused_while_group_matches_are_pending() {
     let (tid, _) = c.drawn(4, 1, 2, 1).await;
     assert_eq!(c.advance(tid).await.status, StatusCode::CONFLICT);
 }
+
+#[tokio::test]
+async fn third_place_with_fewer_than_four_real_qualifiers_is_rejected_before_writing() {
+    let Some(c) = ctx().await else { return };
+    // One group of three entries passes the draw (2 needed) but only 3 qualify, so the
+    // bracket would hold a bye in a semi-final and the third-place pair could never form.
+    let tid = c
+        .ready_to_advance(3, 1, 4, json!({"thirdPlace": true}))
+        .await;
+    let r = c.advance(tid).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    assert!(r.body["detail"].as_str().unwrap().contains("third"));
+    let d = c.detail(tid).await;
+    assert_eq!(status_of(&d), "groups");
+    assert_eq!(count_stage(&d, "knockout"), 0);
+    assert_eq!(count_stage(&d, "third_place"), 0);
+}

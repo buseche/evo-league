@@ -39,3 +39,21 @@ fn a_bracket_without_semi_finals_has_no_third_place() {
     advance(&mut b, 1, 1, 1).unwrap();
     assert_eq!(third_place_from(&b), None);
 }
+
+#[test]
+fn third_place_is_always_formed_for_four_or_more_qualifiers() {
+    for n in 4..=40u32 {
+        let qualifiers: Vec<_> = (1..=n).map(|i| q('A', i, i64::from(i))).collect();
+        let mut b = build_knockout(&qualifiers).unwrap();
+        let semis = b.rounds.len() - 1;
+        for round in 1..=semis {
+            for slot in 1..=b.rounds[round - 1].len() {
+                let m = b.get(round as u32, slot as u32).unwrap().clone();
+                if m.winner.is_none() {
+                    advance(&mut b, round as u32, slot as u32, m.home.unwrap()).unwrap();
+                }
+            }
+        }
+        assert!(third_place_from(&b).is_some(), "{n} qualifiers");
+    }
+}

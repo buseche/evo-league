@@ -233,6 +233,9 @@ Flujo:
    eliminatoria el enlace automatico ignora los empates a partido unico; en un cruce a doble partido
    la vuelta solo se enlaza cuando el global no queda igualado. Si el global queda igualado se carga
    la vuelta a mano con el ganador por penales (`penaltiesWinner`).
+   Los campos de formato que no aplican al `finalFormat` elegido se ignoran. Con tercer puesto
+   activo, `advance` responde 422 si clasifican menos de 4 jugadores reales (p. ej. un solo
+   grupo de 3), y el torneo sigue en grupos.
 
 Los jugadores ven los torneos en `/tournaments`.
 

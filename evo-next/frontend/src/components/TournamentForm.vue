@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { usePatchesStore } from '@/stores/patches'
 import { normalizeForm, validateTournamentForm, type FormErrors, type TournamentFormInput } from '@/utils/tournamentForm'
 
@@ -7,6 +7,7 @@ defineProps<{ loading: boolean }>()
 const emit = defineEmits<{ submit: [form: TournamentFormInput] }>()
 
 const patches = usePatchesStore()
+const hasGroupStage = computed(() => form.format !== 'knockout')
 const errors = ref<FormErrors>({})
 const form = reactive<TournamentFormInput>({
   name: '', format: 'groups', numGroups: 2, qualifiersPerGroup: 2, groupLegs: 1,
@@ -30,15 +31,19 @@ function submit(): void {
       <div v-if="errors.name" class="invalid-feedback" data-test="err-name">{{ errors.name }}</div>
     </div>
 
-    <h6 class="text-muted">Primera fase</h6>
     <div class="form-row">
-      <div class="form-group col-md-3">
-        <label for="t-format">Formato</label>
+      <div class="form-group col-md-4">
+        <label for="t-format">Formato del torneo</label>
         <select id="t-format" v-model="form.format" class="form-control" data-test="format">
-          <option value="groups">Grupos</option>
           <option value="league">Liga (un solo grupo)</option>
+          <option value="groups">Grupos</option>
+          <option value="knockout">Eliminatorias directas</option>
         </select>
       </div>
+    </div>
+
+    <h6 v-if="hasGroupStage" class="text-muted">Primera fase</h6>
+    <div v-if="hasGroupStage" class="form-row">
       <div v-if="form.format === 'groups'" class="form-group col-md-3">
         <label for="t-groups">Grupos</label>
         <input id="t-groups" v-model.number="form.numGroups" type="number" class="form-control" :class="{ 'is-invalid': errors.numGroups }" data-test="num-groups" />
@@ -53,9 +58,9 @@ function submit(): void {
       </div>
     </div>
 
-    <h6 class="text-muted">Fase final</h6>
+    <h6 class="text-muted">{{ hasGroupStage ? 'Fase final' : 'Eliminatoria' }}</h6>
     <div class="form-row">
-      <div class="form-group col-md-3">
+      <div v-if="hasGroupStage" class="form-group col-md-3">
         <label for="t-final">Formato</label>
         <select id="t-final" v-model="form.finalFormat" class="form-control" :class="{ 'is-invalid': errors.finalFormat }" data-test="final-format">
           <option v-if="form.format === 'league'" value="none">Sin fase final</option>
@@ -64,7 +69,7 @@ function submit(): void {
         </select>
         <div v-if="errors.finalFormat" class="invalid-feedback" data-test="err-final-format">{{ errors.finalFormat }}</div>
       </div>
-      <div v-if="form.finalFormat !== 'none'" class="form-group col-md-3">
+      <div v-if="hasGroupStage && form.finalFormat !== 'none'" class="form-group col-md-3">
         <label for="t-q">Clasificados por grupo</label>
         <input id="t-q" v-model.number="form.qualifiersPerGroup" type="number" class="form-control" :class="{ 'is-invalid': errors.qualifiersPerGroup }" data-test="qualifiers" />
         <div v-if="errors.qualifiersPerGroup" class="invalid-feedback" data-test="err-qualifiers">{{ errors.qualifiersPerGroup }}</div>
@@ -95,7 +100,7 @@ function submit(): void {
     </div>
     <div v-if="form.finalFormat === 'knockout'" class="form-group form-check">
       <input id="t-third" v-model="form.thirdPlace" type="checkbox" class="form-check-input" :class="{ 'is-invalid': errors.thirdPlace }" data-test="third-place" />
-      <label class="form-check-label" for="t-third">Partido por el tercer puesto (mínimo 4 clasificados)</label>
+      <label class="form-check-label" for="t-third">{{ hasGroupStage ? 'Partido por el tercer puesto (mínimo 4 clasificados)' : 'Partido por el tercer puesto (al menos 4 jugadores; se comprueba al sortear)' }}</label>
       <div v-if="errors.thirdPlace" class="text-danger small" data-test="err-third-place">{{ errors.thirdPlace }}</div>
     </div>
 

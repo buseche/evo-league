@@ -193,4 +193,33 @@ describe('AdminTournamentsView form', () => {
       expect(w.findAll('[data-test="tournament-row"]')).toHaveLength(0)
     })
   })
+
+  describe('knockout-only format', () => {
+    const post = (f: ReturnType<typeof vi.fn>) => JSON.parse(f.mock.calls.find((c) => c[1]?.method === 'POST')![1].body)
+    const okFetch = () => vi.fn().mockImplementation((_u: string, init?: RequestInit) =>
+      Promise.resolve(jsonResponse(init?.method === 'POST' ? detailFixture().tournament : [])))
+
+    it('offers the option and hides group, qualifier and final-phase fields', async () => {
+      const w = await mountView(okFetch())
+      expect(w.findAll('[data-test="format"] option').map((o) => o.text())).toContain('Eliminatorias directas')
+      await w.find('[data-test="format"]').setValue('knockout')
+      for (const k of ['num-groups', 'legs', 'final-format', 'qualifiers', 'final-league-legs']) {
+        expect(w.find(`[data-test="${k}"]`).exists()).toBe(false)
+      }
+      for (const k of ['knockout-legs', 'final-legs', 'third-place']) expect(w.find(`[data-test="${k}"]`).exists()).toBe(true)
+      expect(w.text()).toContain('al menos 4 jugadores')
+    })
+
+    it('submits the knockout-only payload', async () => {
+      const f = okFetch()
+      const w = await mountView(f)
+      await w.find('[data-test="name"]').setValue('Copa')
+      await w.find('[data-test="format"]').setValue('knockout')
+      await w.find('[data-test="knockout-legs"]').setValue('2')
+      await w.find('[data-test="third-place"]').setValue(true)
+      await w.find('form').trigger('submit')
+      await flushPromises()
+      expect(post(f)).toEqual({ name: 'Copa', groupStage: false, finalFormat: 'knockout', knockoutLegs: 2, finalLegs: 1, thirdPlace: true })
+    })
+  })
 })

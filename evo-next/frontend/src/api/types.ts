@@ -90,6 +90,8 @@ export interface TournamentSummary {
   finalLegs: 1 | 2
   finalLeagueLegs: 1 | 2
   thirdPlace: boolean
+  // false = pure knockout: no group stage, standings stay empty.
+  groupStage: boolean
 }
 
 export interface TournamentEntry {
@@ -177,9 +179,10 @@ export interface AdminPlayer {
 
 export interface NewTournament {
   name: string
-  numGroups: number
-  qualifiersPerGroup: number
-  groupLegs: 1 | 2
+  groupStage?: boolean
+  numGroups?: number
+  qualifiersPerGroup?: number
+  groupLegs?: 1 | 2
   finalFormat?: FinalFormat
   knockoutLegs?: 1 | 2
   finalLegs?: 1 | 2

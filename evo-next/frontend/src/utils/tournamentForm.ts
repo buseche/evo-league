@@ -1,6 +1,6 @@
 import type { FinalFormat, NewTournament } from '@/api/types'
 
-export type PhaseFormat = 'league' | 'groups'
+export type PhaseFormat = 'league' | 'groups' | 'knockout'
 export type Legs = 1 | 2
 
 export interface TournamentFormInput {
@@ -25,6 +25,7 @@ const groupCount = (f: TournamentFormInput) => (f.format === 'league' ? 1 : f.nu
 
 // Keeps the selectors coherent: a league is one group; several groups always need a final phase.
 export function normalizeForm(f: TournamentFormInput): TournamentFormInput {
+  if (f.format === 'knockout') return { ...f, finalFormat: 'knockout' }
   if (f.format === 'league') return { ...f, numGroups: 1 }
   return {
     ...f,
@@ -50,6 +51,8 @@ function validateQualifiers(f: TournamentFormInput, errors: FormErrors): void {
 export function validateTournamentForm(f: TournamentFormInput): FormErrors {
   const errors: FormErrors = {}
   if (!f.name.trim()) errors.name = 'El nombre es obligatorio'
+  // Third place needs 4 entries, known only at draw time, so the backend 422 covers it.
+  if (f.format === 'knockout') return errors
   if (f.format === 'groups' && (!Number.isInteger(f.numGroups) || f.numGroups < 2 || f.numGroups > 8)) {
     errors.numGroups = 'Entre 2 y 8 grupos'
   }
@@ -68,8 +71,22 @@ function finalPhaseFields(f: TournamentFormInput): Partial<NewTournament> {
   return {}
 }
 
+function knockoutOnlyPayload(f: TournamentFormInput): NewTournament {
+  return {
+    name: f.name.trim(), groupStage: false, finalFormat: 'knockout',
+    knockoutLegs: f.knockoutLegs, finalLegs: f.finalLegs, thirdPlace: f.thirdPlace,
+  }
+}
+
 export function toPayload(f: TournamentFormInput): NewTournament {
-  const body: NewTournament = {
+  const body: NewTournament = f.format === 'knockout' ? knockoutOnlyPayload(f) : groupsPayload(f)
+  if (f.startsAt) body.startsAt = new Date(f.startsAt).toISOString()
+  if (f.patchId !== null) body.patchId = f.patchId
+  return body
+}
+
+function groupsPayload(f: TournamentFormInput): NewTournament {
+  return {
     name: f.name.trim(),
     numGroups: groupCount(f),
     // The backend ignores qualifiers without a final phase, but still range-checks them.
@@ -78,7 +95,4 @@ export function toPayload(f: TournamentFormInput): NewTournament {
     finalFormat: f.finalFormat,
     ...finalPhaseFields(f),
   }
-  if (f.startsAt) body.startsAt = new Date(f.startsAt).toISOString()
-  if (f.patchId !== null) body.patchId = f.patchId
-  return body
 }

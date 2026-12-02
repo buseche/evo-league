@@ -41,6 +41,34 @@ describe('validateTournamentForm', () => {
   })
 })
 
+describe('knockout-only format', () => {
+  const ko = (over: Partial<TournamentFormInput> = {}) => base({ format: 'knockout', ...over })
+
+  it('needs only a name, ignoring group and qualifier fields', () => {
+    expect(validateTournamentForm(ko({ numGroups: 99, qualifiersPerGroup: 99, finalFormat: 'none' }))).toEqual({})
+    expect(validateTournamentForm(ko({ name: ' ' })).name).toBeDefined()
+  })
+
+  it('does not block third place in the form (checked at draw time)', () => {
+    expect(validateTournamentForm(ko({ thirdPlace: true }))).toEqual({})
+  })
+
+  it('normalizeForm pins the knockout final format', () => {
+    expect(normalizeForm(ko({ finalFormat: 'none' })).finalFormat).toBe('knockout')
+    expect(normalizeForm(ko({ finalFormat: 'league' })).finalFormat).toBe('knockout')
+  })
+
+  it('payload sends groupStage false and no group or league fields', () => {
+    expect(toPayload(ko({ knockoutLegs: 2, finalLegs: 2, thirdPlace: true, groupLegs: 2, finalLeagueLegs: 2 }))).toEqual({
+      name: 'Copa', groupStage: false, finalFormat: 'knockout', knockoutLegs: 2, finalLegs: 2, thirdPlace: true,
+    })
+  })
+
+  it('existing formats never send groupStage', () => {
+    expect('groupStage' in toPayload(base())).toBe(false)
+  })
+})
+
 describe('normalizeForm', () => {
   it('moves groups back to a final phase when none is selected', () => {
     expect(normalizeForm(base({ finalFormat: 'none' })).finalFormat).toBe('knockout')

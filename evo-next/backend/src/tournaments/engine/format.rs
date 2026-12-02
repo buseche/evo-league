@@ -41,6 +41,9 @@ pub enum FinalPhase {
 pub struct TournamentFormat {
     pub phase1: Phase1,
     pub final_phase: FinalPhase,
+    /// False for a pure knockout: no phase 1, entries go straight into the bracket and
+    /// `phase1` only holds neutral placeholder values.
+    pub group_stage: bool,
 }
 
 /// Column values `(final_format, knockout_legs, final_legs, final_league_legs, third_place)`.
@@ -87,11 +90,31 @@ fn check_legs(legs: u8, msg: &'static str) -> Result<(), FormatError> {
 }
 
 impl TournamentFormat {
+    /// Pure knockout; `phase1` keeps the neutral values stored in the NOT NULL columns.
+    pub fn knockout_only(knockout_legs: u8, final_legs: u8, third_place: bool) -> Self {
+        Self {
+            phase1: Phase1 {
+                num_groups: 1,
+                qualifiers_per_group: 1,
+                legs: 1,
+            },
+            final_phase: FinalPhase::Knockout {
+                knockout_legs,
+                final_legs,
+                third_place,
+            },
+            group_stage: false,
+        }
+    }
+
     pub fn qualifiers(&self) -> u32 {
         u32::from(self.phase1.num_groups) * u32::from(self.phase1.qualifiers_per_group)
     }
 
     pub fn validate(&self) -> Result<(), FormatError> {
+        if !self.group_stage {
+            return self.validate_knockout_only();
+        }
         let p = &self.phase1;
         if !(1..=8).contains(&p.num_groups) {
             return Err(FormatError("numGroups must be between 1 and 8"));
@@ -129,6 +152,22 @@ impl TournamentFormat {
                 self.check_qualifiers()
             }
         }
+    }
+
+    /// Entry-count limits (2 to 64, 4 for third place) are checked at draw time.
+    fn validate_knockout_only(&self) -> Result<(), FormatError> {
+        let FinalPhase::Knockout {
+            knockout_legs,
+            final_legs,
+            ..
+        } = self.final_phase
+        else {
+            return Err(FormatError(
+                "a tournament without a group stage must be a knockout",
+            ));
+        };
+        check_legs(knockout_legs, "knockoutLegs must be 1 or 2")?;
+        check_legs(final_legs, "finalLegs must be 1 or 2")
     }
 
     fn check_qualifiers(&self) -> Result<(), FormatError> {

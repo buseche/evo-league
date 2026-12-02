@@ -8,6 +8,7 @@ fn fmt(groups: u8, quals: u8, phase: FinalPhase) -> TournamentFormat {
             legs: 1,
         },
         final_phase: phase,
+        group_stage: true,
     }
 }
 
@@ -75,4 +76,29 @@ fn final_phase_round_trips_through_columns() {
         Some(FinalPhase::None)
     );
     assert_eq!(FinalPhase::from_columns("bogus", 1, 1, 1, false), None);
+}
+
+#[test]
+fn knockout_only_ignores_phase_one_numbers_and_checks_legs() {
+    assert!(TournamentFormat::knockout_only(2, 2, true)
+        .validate()
+        .is_ok());
+    assert!(TournamentFormat::knockout_only(3, 1, false)
+        .validate()
+        .is_err());
+    assert!(TournamentFormat::knockout_only(1, 0, false)
+        .validate()
+        .is_err());
+    let mut f = TournamentFormat::knockout_only(1, 1, false);
+    f.phase1.num_groups = 0;
+    assert!(f.validate().is_ok());
+}
+
+#[test]
+fn knockout_only_rejects_other_final_phases() {
+    for phase in [FinalPhase::None, FinalPhase::League { legs: 1 }] {
+        let mut f = TournamentFormat::knockout_only(1, 1, false);
+        f.final_phase = phase;
+        assert!(f.validate().is_err());
+    }
 }

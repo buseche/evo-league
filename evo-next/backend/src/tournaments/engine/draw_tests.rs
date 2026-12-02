@@ -84,3 +84,14 @@ fn rejects_invalid_input() {
     );
     assert!(draw_groups(&[], 1, DrawMode::Random, 1).is_err());
 }
+
+#[test]
+fn order_entries_keeps_input_order_when_seeded_and_shuffles_deterministically() {
+    assert_eq!(order_entries(&ids(8), DrawMode::Seeded, 1).unwrap(), ids(8));
+    let a = order_entries(&ids(8), DrawMode::Random, 7).unwrap();
+    assert_eq!(a, order_entries(&ids(8), DrawMode::Random, 7).unwrap());
+    let mut sorted = a.clone();
+    sorted.sort();
+    assert_eq!(sorted, ids(8));
+    assert!(order_entries(&[1, 1], DrawMode::Seeded, 0).is_err());
+}

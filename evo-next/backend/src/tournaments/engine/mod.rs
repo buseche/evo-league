@@ -21,6 +21,8 @@ mod fixtures_tests;
 #[cfg(test)]
 mod format_tests;
 #[cfg(test)]
+mod seeded_bracket_tests;
+#[cfg(test)]
 mod standings_tests;
 #[cfg(test)]
 mod third_place_tests;
@@ -31,10 +33,10 @@ mod tie_tests;
 pub type EntryId = i64;
 
 pub use bracket::{
-    advance, build_knockout, is_complete, third_place_from, Bracket, BracketSlot, GroupQualifier,
-    Side,
+    advance, build_knockout, build_seeded_knockout, is_complete, third_place_from, Bracket,
+    BracketSlot, GroupQualifier, Side,
 };
-pub use draw::{draw_groups, DrawMode, Group};
+pub use draw::{draw_groups, order_entries, DrawMode, Group};
 pub use error::EngineError;
 pub use fixtures::{round_robin, Fixture};
 pub use format::{FinalPhase, FormatError, Phase1, TournamentFormat};

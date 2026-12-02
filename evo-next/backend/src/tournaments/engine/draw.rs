@@ -46,11 +46,22 @@ pub fn draw_groups(
             groups: num_groups,
         });
     }
+    let ordered = order_entries(entries, mode, seed)?;
+    Ok(snake(&ordered, num_groups))
+}
+
+/// Seed order for the draw: input order when seeded, a seeded shuffle when random.
+pub fn order_entries(
+    entries: &[EntryId],
+    mode: DrawMode,
+    seed: u64,
+) -> Result<Vec<EntryId>, EngineError> {
+    ensure_unique(entries)?;
     let mut ordered = entries.to_vec();
     if mode == DrawMode::Random {
         SplitMix64::new(seed).shuffle(&mut ordered);
     }
-    Ok(snake(&ordered, num_groups))
+    Ok(ordered)
 }
 
 fn ensure_unique(entries: &[EntryId]) -> Result<(), EngineError> {

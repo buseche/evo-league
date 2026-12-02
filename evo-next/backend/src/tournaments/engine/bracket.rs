@@ -70,6 +70,47 @@ pub fn build_knockout(qualifiers: &[GroupQualifier]) -> Result<Bracket, EngineEr
         first[idx].home = Some(seeds[k - 1]);
         first[idx].away = seeds.get(size - k).copied();
     }
+    Ok(assemble(first, total_rounds))
+}
+
+/// Pure-knockout bracket: `seeds` is the seed order (best first). Uses standard seeding, so
+/// seed 1 meets the weakest opponent, the top two seeds sit on opposite halves and byes (when
+/// the count is not a power of two) go to the best seeds.
+pub fn build_seeded_knockout(seeds: &[EntryId]) -> Result<Bracket, EngineError> {
+    let mut seen = HashSet::new();
+    if let Some(dup) = seeds.iter().find(|e| !seen.insert(**e)) {
+        return Err(EngineError::DuplicateEntry(*dup));
+    }
+    if seeds.len() < 2 {
+        return Err(EngineError::NotEnoughQualifiers);
+    }
+    let size = seeds.len().next_power_of_two();
+    let order = standard_order(size);
+    let first = order
+        .chunks(2)
+        .map(|pair| {
+            let mut slot = empty_slot(1);
+            slot.home = seeds.get(pair[0] - 1).copied();
+            slot.away = seeds.get(pair[1] - 1).copied();
+            slot
+        })
+        .collect();
+    Ok(assemble(first, size.trailing_zeros()))
+}
+
+/// Seed numbers (1-based) in first-round slot order: 1 v size, then recursively spread.
+fn standard_order(size: usize) -> Vec<usize> {
+    let mut order = vec![1];
+    while order.len() < size {
+        let total = order.len() * 2 + 1;
+        order = order.iter().flat_map(|s| [*s, total - s]).collect();
+    }
+    order
+}
+
+/// Adds the empty later rounds, numbers every slot, links winners downstream and settles byes.
+fn assemble(first: Vec<BracketSlot>, total_rounds: u32) -> Bracket {
+    let size = first.len() * 2;
     let mut rounds = vec![first];
     for r in 2..=total_rounds {
         rounds.push(vec![empty_slot(r); size >> r]);
@@ -83,7 +124,7 @@ pub fn build_knockout(qualifiers: &[GroupQualifier]) -> Result<Bracket, EngineEr
     }
     let mut bracket = Bracket { rounds };
     advance_byes(&mut bracket);
-    Ok(bracket)
+    bracket
 }
 
 /// Records `winner` of a ready match and places it in the downstream slot.

@@ -49,8 +49,8 @@ async fn season_records(pool: &MySqlPool, ids: &[i64]) -> Result<Vec<TallyRow>, 
            OR (p.home = 0 AND m.score_home > m.score_away)), 0) AS SIGNED) AS lost, \
          CAST(0 AS SIGNED) AS disconnects \
          FROM six_matches_played p JOIN six_matches m ON m.id = p.match_id \
-         JOIN six_stats st ON st.season = m.season \
-         WHERE m.numParticipants = 2 AND p.profile_id IN (",
+         WHERE m.season = (SELECT season FROM six_stats LIMIT 1) \
+         AND m.numParticipants = 2 AND p.profile_id IN (",
     );
     push_ids(&mut qb, ids);
     qb.push(") GROUP BY p.profile_id");
@@ -127,6 +127,7 @@ pub async fn tournament_record(
          FROM evo_tournament_matches m \
          JOIN evo_tournament_entries e ON e.id IN (m.home_entry_id, m.away_entry_id) \
          WHERE e.player_id = ? AND m.status = 'played' \
+         AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL \
          AND m.home_entry_id IS NOT NULL AND m.away_entry_id IS NOT NULL",
     )
     .bind(player_id)

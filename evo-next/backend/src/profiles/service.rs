@@ -83,8 +83,9 @@ async fn ensure_teams_exist(pool: &MySqlPool, update: &ProfileUpdate) -> Result<
     Ok(())
 }
 
-/// Two MyISAM/InnoDB writes without a shared transaction: the legacy row goes first so a
-/// failure in between leaves the page consistent for the legacy site, and a retry is idempotent.
+/// Two writes without a shared transaction (InnoDB extras, MyISAM legacy row). The InnoDB row
+/// goes first and the legacy row, which the legacy site displays, last: a failure in between
+/// leaves only the less visible state changed, and retrying the same PUT is idempotent.
 pub async fn update_profile(
     pool: &MySqlPool,
     id: i32,
@@ -93,6 +94,7 @@ pub async fn update_profile(
     let update = validate(body)?;
     ensure_teams_exist(pool, &update).await?;
     repo::find_personal(pool, id).await?.ok_or_else(not_found)?;
+    repo::set_fav_teams(pool, id, update.fav_teams).await?;
     repo::update_personal(
         pool,
         id,
@@ -102,7 +104,6 @@ pub async fn update_profile(
         &update.country,
     )
     .await?;
-    repo::set_fav_teams(pool, id, update.fav_teams).await?;
     owner_profile(pool, id).await
 }
 
@@ -125,23 +126,13 @@ pub async fn delete_avatar(pool: &MySqlPool, id: i32) -> Result<(), AppError> {
     Ok(repo::clear_avatar(pool, id).await?)
 }
 
-pub async fn avatar_meta(pool: &MySqlPool, id: i32) -> Result<repo::AvatarMeta, AppError> {
-    repo::find_avatar_meta(pool, id)
-        .await?
-        .ok_or_else(|| AppError::NotFound("no avatar has been uploaded".into()))
-}
-
-pub async fn avatar_bytes(
-    pool: &MySqlPool,
-    id: i32,
-    meta: repo::AvatarMeta,
-) -> Result<Avatar, AppError> {
-    let data = repo::find_avatar_data(pool, id)
+pub async fn avatar(pool: &MySqlPool, id: i32) -> Result<Avatar, AppError> {
+    let row = repo::find_avatar(pool, id)
         .await?
         .ok_or_else(|| AppError::NotFound("no avatar has been uploaded".into()))?;
     Ok(Avatar {
-        mime: meta.avatar_mime,
-        etag: meta.avatar_etag,
-        data,
+        mime: row.avatar_mime,
+        etag: row.avatar_etag,
+        data: row.avatar_data,
     })
 }

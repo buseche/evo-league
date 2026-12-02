@@ -25,6 +25,10 @@ async fn upload_sniffs_png_jpeg_gif_and_ignores_the_client_mime() {
         assert_eq!(got.headers[header::CONTENT_TYPE], mime);
         assert_eq!(got.bytes, bytes);
         assert_eq!(got.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(
+            got.headers[header::CONTENT_DISPOSITION],
+            "inline; filename=\"avatar\""
+        );
         assert!(got.headers.contains_key(header::CONTENT_SECURITY_POLICY));
         assert_eq!(got.headers[header::CACHE_CONTROL], "private, no-cache");
     }

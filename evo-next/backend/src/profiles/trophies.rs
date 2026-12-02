@@ -69,7 +69,19 @@ async fn tournament_titles(pool: &MySqlPool, player_id: i32) -> Result<Vec<Title
     let mine = tournaments_repo::list_my_tournaments(&mut conn, player_id).await?;
     let mut out = Vec::new();
     for t in mine.into_iter().filter(|t| t.status == "finished") {
-        let view = detail::load(&mut conn, t.id).await?;
+        // One unreadable tournament must not take the whole profile down.
+        let view = match detail::load(&mut conn, t.id).await {
+            Ok(view) => view,
+            Err(e) => {
+                tracing::warn!(
+                    player_id,
+                    tournament_id = t.id,
+                    error = %e,
+                    "skipping tournament in trophies: detail load failed"
+                );
+                continue;
+            }
+        };
         let position = view
             .podium
             .as_ref()

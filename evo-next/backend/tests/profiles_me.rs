@@ -119,6 +119,16 @@ async fn put_validates_lengths_lists_and_teams() {
         json!({"alias": "x".repeat(21)}),
         json!({"message": "x".repeat(41)}),
         json!({"alias": "a\nb"}),
+        json!({"alias": "<script>x</script>"}),
+        json!({"alias": "a&b"}),
+        json!({"message": "say \"hi\""}),
+        json!({"message": "it's"}),
+        json!({"message": "a`b"}),
+        json!({"alias": "boom \u{1F600}"}),
+        json!({"message": "\u{1F600}"}),
+        json!({"alias": "ab\u{202E}cd"}),
+        json!({"message": "zero\u{200B}width"}),
+        json!({"alais": "typo"}),
         json!({"nationality": "Narnia"}),
         json!({"country": "Narnia"}),
         json!({"favTeam1": 987_654}),
@@ -146,7 +156,9 @@ async fn put_only_touches_the_authenticated_player() {
     let mut body = full_profile_body();
     body["playerId"] = json!(other);
     body["id"] = json!(other);
-    assert_eq!(c.put_profile(&c.user, body).await.status, StatusCode::OK);
+    // Identity keys are unknown fields: refused, and never honoured over the session.
+    let r = c.put_profile(&c.user, body).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     let (alias,): (String,) = sqlx::query_as("SELECT alias FROM weblm_players WHERE player_id = ?")
         .bind(other)
         .fetch_one(&c.pool)
@@ -245,4 +257,61 @@ async fn tournament_titles_come_from_finished_podiums() {
     assert_eq!(titles[0]["position"], 1);
     let titles = c.get_me(loser_cookie).await["trophies"]["tournamentTitles"].clone();
     assert_eq!(titles[0]["position"], loser_pos);
+}
+
+#[tokio::test]
+async fn rejected_text_and_typos_leave_the_stored_profile_untouched() {
+    let Some(c) = ctx().await else { return };
+    let ok = c.put_profile(&c.user, full_profile_body()).await;
+    assert_eq!(ok.status, StatusCode::OK);
+    for body in [
+        json!({"alias": "<b>x</b>", "message": "fine"}),
+        json!({"alais": "typo"}),
+    ] {
+        let r = c.put_profile(&c.user, body).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(r.body["error"]["message"].is_string() || r.body["detail"].is_string());
+    }
+    let d = c.get_me(&c.user).await;
+    assert_eq!(
+        (d["alias"].as_str(), d["message"].as_str()),
+        (Some("Zizou"), Some("hola"))
+    );
+}
+
+#[tokio::test]
+async fn a_corrupt_finished_tournament_is_skipped_not_fatal() {
+    let Some(c) = ctx().await else { return };
+    let (a, cookie_a) = c.session_player().await;
+    let (b, _) = c.session_player().await;
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let r = c.create_fmt(1, 2, json!({"finalFormat": "none"})).await;
+        let tid = r.body["data"]["id"].as_i64().unwrap();
+        assert_eq!(c.set_entries(tid, &[a, b]).await.status, StatusCode::OK);
+        assert_eq!(c.draw(tid, "seeded").await.status, StatusCode::OK);
+        c.play_all_groups(tid).await;
+        ids.push(tid);
+    }
+    let broken = c.detail(ids[1]).await;
+    let entry = broken["entries"][0]["id"].as_i64().unwrap();
+    sqlx::query(
+        "INSERT INTO evo_tournament_matches (tournament_id, stage, group_label, `round`, `slot`, \
+         home_entry_id, away_entry_id, home_score, away_score, status) \
+         VALUES (?, 'group', ?, 99, 1, ?, ?, 1, 1, 'played')",
+    )
+    .bind(ids[1])
+    .bind(broken["entries"][0]["groupLabel"].as_str().unwrap_or("A"))
+    .bind(entry)
+    .bind(entry)
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let r = send(&c.app, "GET", "/api/me/profile", None, Some(&cookie_a)).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let titles = r.body["data"]["trophies"]["tournamentTitles"]
+        .as_array()
+        .unwrap();
+    assert_eq!(titles.len(), 1);
+    assert_eq!(titles[0]["tournamentId"], ids[0]);
 }

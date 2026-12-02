@@ -19,10 +19,12 @@ pub struct ExtrasRow {
     pub avatar_etag: Option<String>,
 }
 
+/// Mime, etag and bytes come from one row so the validator always matches the body.
 #[derive(Debug, sqlx::FromRow)]
-pub struct AvatarMeta {
+pub struct AvatarRow {
     pub avatar_mime: String,
     pub avatar_etag: String,
+    pub avatar_data: Vec<u8>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -141,25 +143,13 @@ pub async fn clear_avatar(pool: &MySqlPool, id: i32) -> Result<(), sqlx::Error> 
     Ok(())
 }
 
-pub async fn find_avatar_meta(
-    pool: &MySqlPool,
-    id: i32,
-) -> Result<Option<AvatarMeta>, sqlx::Error> {
+pub async fn find_avatar(pool: &MySqlPool, id: i32) -> Result<Option<AvatarRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT avatar_mime, avatar_etag FROM evo_player_profiles \
+        "SELECT avatar_mime, avatar_etag, avatar_data FROM evo_player_profiles \
          WHERE player_id = ? AND avatar_data IS NOT NULL AND avatar_mime IS NOT NULL \
          AND avatar_etag IS NOT NULL",
     )
     .bind(id)
     .fetch_optional(pool)
     .await
-}
-
-pub async fn find_avatar_data(pool: &MySqlPool, id: i32) -> Result<Option<Vec<u8>>, sqlx::Error> {
-    let row: Option<(Option<Vec<u8>>,)> =
-        sqlx::query_as("SELECT avatar_data FROM evo_player_profiles WHERE player_id = ?")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
-    Ok(row.and_then(|r| r.0))
 }

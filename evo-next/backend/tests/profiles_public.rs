@@ -205,3 +205,24 @@ async fn tournament_record_counts_entries_and_played_matches() {
     let none = c.public_player(c.user_id).await;
     assert_eq!(none.body["data"]["tournamentRecord"]["entered"], 0);
 }
+
+#[tokio::test]
+async fn played_tournament_matches_without_scores_are_not_losses() {
+    let Some(c) = ctx().await else { return };
+    let tid = c
+        .ready_to_advance(2, 1, 2, json!({"finalFormat": "none"}))
+        .await;
+    let d = c.detail(tid).await;
+    let player = d["entries"][0]["playerId"].as_i64().unwrap() as i32;
+    sqlx::query("UPDATE evo_tournament_matches SET home_score = NULL, away_score = NULL WHERE tournament_id = ?")
+        .bind(tid)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let rec = c.public_player(player).await.body["data"]["tournamentRecord"].clone();
+    assert_eq!(rec["entered"], 1);
+    assert_eq!(
+        (rec["played"].as_i64(), rec["lost"].as_i64()),
+        (Some(0), Some(0))
+    );
+}

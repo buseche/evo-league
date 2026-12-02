@@ -93,16 +93,15 @@ async fn avatar(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let meta = service::avatar_meta(&state.pool, user.id).await?;
-    let etag = etag_header(&meta.avatar_etag)?;
+    let img = service::avatar(&state.pool, user.id).await?;
+    let etag = etag_header(&img.etag)?;
     let hit = headers
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| if_none_match_hits(v, &meta.avatar_etag));
+        .is_some_and(|v| if_none_match_hits(v, &img.etag));
     if hit {
         return Ok((StatusCode::NOT_MODIFIED, cache_headers(etag)).into_response());
     }
-    let img = service::avatar_bytes(&state.pool, user.id, meta).await?;
     let mime = HeaderValue::from_str(&img.mime)
         .map_err(|_| AppError::Internal("invalid stored avatar mime".into()))?;
     let hardening = [
@@ -110,6 +109,10 @@ async fn avatar(
         (
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
+        ),
+        (
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_static("inline; filename=\"avatar\""),
         ),
         (
             header::CONTENT_SECURITY_POLICY,

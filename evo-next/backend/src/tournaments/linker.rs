@@ -20,6 +20,21 @@ pub fn align_scores(c: &SixCandidate) -> (u32, u32) {
     }
 }
 
+/// Whether a Sixserver game can settle the fixture: a single-leg knockout needs a winner, and the
+/// last leg of a two-legged tie must not leave the aggregate level (penalties are an admin call).
+pub fn accepts(f: &PendingFixture, c: &SixCandidate) -> bool {
+    if !matches!(f.stage.as_str(), "knockout" | "third_place") {
+        return true;
+    }
+    let (home, away) = align_scores(c);
+    let diff = i64::from(home) - i64::from(away);
+    match (f.legs_in_tie, f.leg) {
+        (1, _) => diff != 0,
+        (n, leg) if leg == n => diff + f.prior_diff.unwrap_or(0) != 0,
+        _ => true,
+    }
+}
+
 fn to_score(v: i64) -> u32 {
     u32::try_from(v).unwrap_or(0)
 }
@@ -47,7 +62,8 @@ fn request_for(f: &PendingFixture, c: &SixCandidate) -> RecordRequest {
 pub async fn link_once(pool: &MySqlPool) -> Result<usize, sqlx::Error> {
     let mut linked = 0;
     for f in linker_repo::pending_fixtures(pool).await? {
-        let Some(c) = linker_repo::find_candidate(pool, &f).await? else {
+        let candidates = linker_repo::find_candidates(pool, &f).await?;
+        let Some(c) = candidates.into_iter().find(|c| accepts(&f, c)) else {
             continue;
         };
         match record_result(pool, &request_for(&f, &c)).await {
@@ -110,5 +126,52 @@ mod tests {
         assert_eq!(align_scores(&cand(3, 1, 1)), (3, 1));
         assert_eq!(align_scores(&cand(3, 1, 0)), (1, 3));
         assert_eq!(align_scores(&cand(2, 2, 0)), (2, 2));
+    }
+
+    fn fixture(stage: &str, leg: i64, legs_in_tie: i64, prior_diff: Option<i64>) -> PendingFixture {
+        PendingFixture {
+            match_id: 1,
+            tournament_id: 1,
+            stage: stage.into(),
+            leg,
+            legs_in_tie,
+            prior_diff,
+            home_player: 1,
+            away_player: 2,
+            since_epoch: 0,
+        }
+    }
+
+    #[test]
+    fn group_and_final_league_accept_draws() {
+        let draw = cand(1, 1, 1);
+        assert!(accepts(&fixture("group", 1, 1, None), &draw));
+        assert!(accepts(&fixture("final_league", 1, 1, None), &draw));
+    }
+
+    #[test]
+    fn single_leg_knockout_needs_a_winner() {
+        let f = fixture("knockout", 1, 1, None);
+        assert!(!accepts(&f, &cand(1, 1, 1)));
+        assert!(accepts(&f, &cand(2, 1, 1)));
+        assert!(!accepts(
+            &fixture("third_place", 1, 1, None),
+            &cand(0, 0, 1)
+        ));
+    }
+
+    #[test]
+    fn first_leg_of_two_accepts_a_draw() {
+        assert!(accepts(&fixture("knockout", 1, 2, None), &cand(1, 1, 1)));
+    }
+
+    #[test]
+    fn last_leg_must_not_leave_the_aggregate_level() {
+        // Leg 1 was lost 0-2 by this fixture's home entry; 2-0 would level the tie.
+        let f = fixture("knockout", 2, 2, Some(-2));
+        assert!(!accepts(&f, &cand(2, 0, 1)));
+        assert!(!accepts(&f, &cand(0, 2, 0)));
+        assert!(accepts(&f, &cand(3, 0, 1)));
+        assert!(accepts(&fixture("knockout", 2, 2, Some(0)), &cand(1, 0, 1)));
     }
 }

@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TournamentDetailView from '@/views/TournamentDetailView.vue'
 import TournamentListView from '@/views/TournamentListView.vue'
+import type { TournamentDetail } from '@/api/types'
 import { detailFixture, jsonResponse, standing, tMatch, tie } from './fixtures'
 
 async function mountAt(component: object, path: string, data: unknown) {
@@ -166,5 +167,52 @@ describe('TournamentListView', () => {
     expect(row.text()).toContain('Copa Evo')
     expect(row.find('a').attributes('href')).toBe('/tournaments/7')
     expect(row.find('[data-test="status-badge"]').text()).toBe('Eliminatoria')
+  })
+
+  describe('knockout-only tournaments', () => {
+    const koOnly = (over: Partial<TournamentDetail> = {}) => {
+      const d = detailFixture({ standings: {}, ...over })
+      d.tournament.groupStage = false
+      d.entries = d.entries.map((e) => ({ ...e, groupLabel: null }))
+      return d
+    }
+
+    it('renders the bracket without group cards or empty tables', async () => {
+      const w = await mountAt(TournamentDetailView, '/tournaments/7', koOnly())
+      expect(w.find('[data-test="group"]').exists()).toBe(false)
+      expect(w.text()).not.toContain('Grupo')
+      expect(w.find('[data-test="knockout"]').exists()).toBe(true)
+      expect(w.find('[data-test="standing-row"]').exists()).toBe(false)
+    })
+
+    it('shows third place, podium and a champion linked to the player', async () => {
+      const third = tMatch(20, { stage: 'third_place', groupLabel: null, homeEntryId: 2, awayEntryId: 4, homeScore: 2, awayScore: 1, winnerEntryId: 2, status: 'played' })
+      const d = koOnly({ champion: 1, thirdPlace: tie([third]), podium: { first: 1, second: 3, third: 2 } })
+      d.tournament.status = 'finished'
+      const w = await mountAt(TournamentDetailView, '/tournaments/7', d)
+      expect(w.find('[data-test="third-place"]').exists()).toBe(true)
+      expect(w.find('[data-test="podium"]').exists()).toBe(true)
+      expect(w.find('[data-test="champion"] a').attributes('href')).toContain('101')
+    })
+
+    it('draft shows only the pending-draw message', async () => {
+      const d = koOnly({ ties: [], matches: [] })
+      d.tournament.status = 'draft'
+      const w = await mountAt(TournamentDetailView, '/tournaments/7', d)
+      expect(w.text()).toContain('El sorteo aún no se ha realizado.')
+      expect(w.find('[data-test="group"]').exists()).toBe(false)
+    })
+  })
+})
+
+describe('TournamentListView', () => {
+  it('lists knockout-only tournaments with a format tag and the standard status badge', async () => {
+    const t = { ...detailFixture().tournament, groupStage: false, status: 'knockout' as const }
+    const w = await mountAt(TournamentListView, '/tournaments', [t, { ...t, id: 8, groupStage: true }])
+    const rows = w.findAll('[data-test="tournament-row"]')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.find('[data-test="format-tag"]').text()).toBe('Eliminatorias directas')
+    expect(rows[1]!.find('[data-test="format-tag"]').exists()).toBe(false)
+    expect(rows[0]!.find('[data-test="status-badge"]').text()).toBe('Eliminatoria')
   })
 })

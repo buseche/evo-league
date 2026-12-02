@@ -22,7 +22,9 @@ onMounted(() => store.loadList())
           <thead><tr><th>Nombre</th><th>Estado</th><th class="text-right">Jugadores</th></tr></thead>
           <tbody>
             <tr v-for="t in list" :key="t.id" data-test="tournament-row">
-              <td><RouterLink :to="`/tournaments/${t.id}`">{{ t.name }}</RouterLink></td>
+              <td><RouterLink :to="`/tournaments/${t.id}`">{{ t.name }}</RouterLink>
+                <span v-if="t.groupStage === false" class="badge badge-light border ml-2" data-test="format-tag">Eliminatorias directas</span>
+              </td>
               <td><StatusBadge :status="t.status" /></td>
               <td class="text-right">{{ t.entryCount }}</td>
             </tr>

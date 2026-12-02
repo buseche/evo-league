@@ -97,4 +97,25 @@ describe('tournaments store', () => {
     expect(s.error).toBe('Faltan partidos')
     expect(s.loading).toBe(false)
   })
+
+  it('create forwards the knockout-only payload and draw refreshes an empty-standings detail', async () => {
+    const d = detailFixture({ standings: {} })
+    d.tournament.groupStage = false
+    const f = vi.fn().mockResolvedValueOnce(jsonResponse({ ...summary, groupStage: false })).mockResolvedValueOnce(jsonResponse({})).mockResolvedValueOnce(jsonResponse(d))
+    vi.stubGlobal('fetch', f)
+    const s = useTournamentsStore()
+    await s.create({ name: 'Copa', groupStage: false, finalFormat: 'knockout', knockoutLegs: 1, finalLegs: 2, thirdPlace: true })
+    expect(JSON.parse(f.mock.calls[0]?.[1].body)).toEqual({ name: 'Copa', groupStage: false, finalFormat: 'knockout', knockoutLegs: 1, finalLegs: 2, thirdPlace: true })
+    expect(s.list[0]?.groupStage).toBe(false)
+    expect(await s.draw(7, 'random')).toBe(true)
+    expect(s.detail?.standings).toEqual({})
+  })
+
+  it('a draw 422 sets the error and keeps detail untouched', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ type: 'x', title: 'Unprocessable', status: 422, detail: 'Se necesitan al menos 2 inscripciones' }, 422)))
+    const s = useTournamentsStore()
+    expect(await s.draw(7, 'random')).toBe(false)
+    expect(s.error).toBe('Se necesitan al menos 2 inscripciones')
+    expect(s.detail).toBeNull()
+  })
 })

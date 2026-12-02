@@ -1,4 +1,4 @@
-//! GET /api/players/{id}: public, so it may expose only the username and stats.
+//! GET /api/players/{id}: session-only, and even then it may expose only the username and stats.
 
 mod common;
 
@@ -24,7 +24,7 @@ async fn play(c: &common::tourney::Ctx, home: i64, away: i64, score: (i32, i32),
 }
 
 #[tokio::test]
-async fn public_json_has_exactly_the_allowed_keys_and_no_private_data() {
+async fn member_json_has_exactly_the_allowed_keys_and_no_private_data() {
     let Some(c) = ctx().await else { return };
     let (id, cookie) = c.session_player().await;
     let alias = format!("al{}", &unique_name()[..8]);
@@ -45,7 +45,7 @@ async fn public_json_has_exactly_the_allowed_keys_and_no_private_data() {
     .await
     .unwrap();
 
-    // Anonymous caller: the endpoint is public.
+    // Authenticated non-owner: still only the stats view.
     let r = c.public_player(id).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let data = &r.body["data"];
@@ -83,7 +83,17 @@ async fn public_json_has_exactly_the_allowed_keys_and_no_private_data() {
         "Secret award",
         "avatar",
     ] {
-        assert!(!raw.contains(secret), "public body leaks {secret}: {raw}");
+        assert!(!raw.contains(secret), "member body leaks {secret}: {raw}");
+    }
+}
+
+#[tokio::test]
+async fn player_page_requires_a_session() {
+    let Some(c) = ctx().await else { return };
+    let (id, _) = c.session_player().await;
+    for uri in [format!("/api/players/{id}"), "/api/players/abc".to_string()] {
+        let r = send(&c.app, "GET", &uri, None, None).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{uri}");
     }
 }
 
@@ -97,7 +107,7 @@ async fn unknown_malformed_and_unapproved_ids_are_404() {
         "/api/players/0".to_string(),
         format!("/api/players/{pending}"),
     ] {
-        let r = send(&c.app, "GET", &uri, None, None).await;
+        let r = send(&c.app, "GET", &uri, None, Some(&c.user)).await;
         assert_eq!(r.status, StatusCode::NOT_FOUND, "{uri}");
     }
 }

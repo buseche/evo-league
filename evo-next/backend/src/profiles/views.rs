@@ -1,4 +1,4 @@
-//! Response shapes. `PublicProfile` is the only thing the unauthenticated endpoint returns:
+//! Response shapes. `PublicProfile` is the only thing the member-visible player page returns:
 //! adding a field to it is a privacy decision (see tests/profiles_public.rs).
 use serde::Serialize;
 

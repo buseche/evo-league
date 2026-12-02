@@ -1,4 +1,4 @@
-//! Player profiles. The public view (`/players/{id}`) carries only the username and stats;
+//! Player profiles. The member view (`/players/{id}`, session required) carries only the username and stats;
 //! everything personal is served under `/me/*` to the owner.
 pub mod avatar;
 pub mod countries;

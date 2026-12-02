@@ -315,3 +315,28 @@ async fn a_corrupt_finished_tournament_is_skipped_not_fatal() {
     assert_eq!(titles.len(), 1);
     assert_eq!(titles[0]["tournamentId"], ids[0]);
 }
+
+#[tokio::test]
+async fn teams_list_requires_a_session() {
+    let Some(c) = ctx().await else { return };
+    let r = send(&c.app, "GET", "/api/teams", None, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn teams_list_is_readable_by_a_plain_member_with_newest_names() {
+    let Some(c) = ctx().await else { return };
+    c.new_patch(&[(7001, "Old Name"), (7002, "Other")]).await;
+    c.new_patch(&[(7001, "New Name")]).await;
+    let (_, cookie) = c.session_player().await;
+    let r = send(&c.app, "GET", "/api/teams", None, Some(&cookie)).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let list = r.body["data"].as_array().unwrap();
+    let find = |i: i64| list.iter().filter(|t| t["index"] == i).collect::<Vec<_>>();
+    assert_eq!(find(7001).len(), 1, "one row per index");
+    assert_eq!(find(7001)[0]["name"], "New Name");
+    assert_eq!(find(7002)[0]["name"], "Other");
+    assert_eq!(keys(find(7001)[0]), sorted(&["index", "name", "abbr"]));
+    let indexes: Vec<i64> = list.iter().map(|t| t["index"].as_i64().unwrap()).collect();
+    assert!(indexes.windows(2).all(|w| w[0] < w[1]), "sorted by index");
+}

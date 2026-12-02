@@ -16,7 +16,7 @@ a `0.1.0` antes de etiquetar.
 
 ### Added
 
-- Perfil de jugador en la API de `evo-next` (migracion `0009`). `GET /api/players/{id}` es publico y
+- Perfil de jugador en la API de `evo-next` (migracion `0009`). `GET /api/players/{id}` exige sesion (cualquier miembro autenticado; 401 sin ella) y
   expone solo el nombre de usuario y estadisticas (perfiles Sixserver con puntos, rating, W/D/L,
   % de victorias y % de DC de temporada y totales, y el registro de torneos). Los datos personales
   (alias, nacionalidad, pais, mensaje, equipos favoritos, avatar), los trofeos (medallas de
@@ -29,6 +29,8 @@ a `0.1.0` antes de etiquetar.
   desconocidas; alias y mensaje rechazan `< > & " ' \``, caracteres fuera del BMP (emoji) y
   caracteres de formato/bidi, porque el sitio legacy los imprime sin escapar y `weblm_players`
   es utf8 de 3 bytes.
+  `GET /api/teams` (solo requiere sesion, sin permisos; `/api/countries` sigue siendo anonimo porque es una lista estatica) lista los equipos elegibles como favoritos
+  (`index`, `name`, `abbr`; un registro por indice, con el nombre del parche mas reciente).
 - Formatos de torneo configurables en la API de `evo-next` (migracion `0008`): una liga o grupos
   como fase 1 y una fase final opcional (`finalFormat`: `none`, `knockout` o `league`), eliminatoria
   a ida y vuelta (`knockoutLegs`, `finalLegs`), partido por el tercer puesto (`thirdPlace`) y liguilla

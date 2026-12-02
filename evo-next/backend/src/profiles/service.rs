@@ -4,7 +4,7 @@ use sqlx::MySqlPool;
 
 use super::avatar;
 use super::input::{validate, ProfileBody, ProfileUpdate};
-use super::repo::{self, ExtrasRow, PersonalRow};
+use super::repo::{self, ExtrasRow, PersonalRow, TeamRow};
 use super::six;
 use super::trophies;
 use super::views::{avatar_url, AvatarState, OwnerProfile, PublicProfile, TeamPick};
@@ -34,11 +34,23 @@ async fn team_pick(pool: &MySqlPool, index: Option<i64>) -> Result<Option<TeamPi
     let Some(index) = index.and_then(|i| u32::try_from(i).ok()) else {
         return Ok(None);
     };
-    Ok(repo::find_team(pool, index).await?.map(|t| TeamPick {
+    Ok(repo::find_team(pool, index).await?.map(pick_of))
+}
+
+fn pick_of(t: TeamRow) -> TeamPick {
+    TeamPick {
         index: t.team_index,
         name: t.name,
         abbr: t.abbr,
-    }))
+    }
+}
+
+pub async fn list_teams(pool: &MySqlPool) -> Result<Vec<TeamPick>, AppError> {
+    Ok(repo::list_teams(pool)
+        .await?
+        .into_iter()
+        .map(pick_of)
+        .collect())
 }
 
 async fn assemble(

@@ -109,6 +109,18 @@ pub async fn find_team(pool: &MySqlPool, index: u32) -> Result<Option<TeamRow>, 
     .await
 }
 
+/// Every selectable team: one row per index, named by the newest patch that has it (same rule
+/// as `find_team`).
+pub async fn list_teams(pool: &MySqlPool) -> Result<Vec<TeamRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT CAST(t.team_index AS SIGNED) AS team_index, t.name, t.abbr FROM evo_patch_teams t \
+         WHERE t.patch_id = (SELECT MAX(n.patch_id) FROM evo_patch_teams n \
+         WHERE n.team_index = t.team_index) ORDER BY t.team_index",
+    )
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn set_avatar(
     pool: &MySqlPool,
     id: i32,

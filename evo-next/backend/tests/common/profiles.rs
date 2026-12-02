@@ -82,8 +82,10 @@ impl Ctx {
         r.body["data"].clone()
     }
 
+    /// Read as the shared member session, which is never the owner of a freshly seeded player.
     pub async fn public_player(&self, id: i32) -> Reply {
-        send(&self.app, "GET", &format!("/api/players/{id}"), None, None).await
+        let uri = format!("/api/players/{id}");
+        send(&self.app, "GET", &uri, None, Some(&self.user)).await
     }
 }
 

@@ -1,5 +1,5 @@
-//! `public_router` (mounted at /api) serves the countries list and the public player page;
-//! `me_router` (mounted at /api/me) is owner-only. `CurrentUser` is the first extractor so
+//! `public_router` (mounted at /api) serves the anonymous countries list plus the member-only
+//! player page and teams list (session required, no permission); `me_router` (mounted at /api/me) is owner-only. `CurrentUser` is the first extractor so
 //! 401 wins over body validation, and its id is the only identity any handler uses.
 use axum::body::Bytes;
 use axum::extract::rejection::BytesRejection;
@@ -13,7 +13,7 @@ use super::avatar::MAX_AVATAR_BYTES;
 use super::countries::COUNTRIES;
 use super::input::ProfileBody;
 use super::service;
-use super::views::{AvatarState, OwnerProfile, PublicProfile};
+use super::views::{AvatarState, OwnerProfile, PublicProfile, TeamPick};
 use crate::auth::extractors::CurrentUser;
 use crate::branding::input::if_none_match_hits;
 use crate::envelope::ApiResponse;
@@ -26,6 +26,7 @@ pub fn public_router() -> Router<AppState> {
     Router::new()
         .route("/countries", get(countries))
         .route("/players/{id}", get(public_player))
+        .route("/teams", get(teams))
 }
 
 pub fn me_router() -> Router<AppState> {
@@ -42,7 +43,17 @@ async fn countries() -> ApiResponse<&'static [&'static str]> {
     ApiResponse::new(COUNTRIES)
 }
 
+/// Members need team names to fill the favourite-team selects; the admin patch API needs
+/// `patches.manage`, so this read-only list only requires a session.
+async fn teams(
+    _user: CurrentUser,
+    State(state): State<AppState>,
+) -> Result<ApiResponse<Vec<TeamPick>>, AppError> {
+    Ok(ApiResponse::new(service::list_teams(&state.pool).await?))
+}
+
 async fn public_player(
+    _user: CurrentUser,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<ApiResponse<PublicProfile>, AppError> {

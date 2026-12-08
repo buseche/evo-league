@@ -6,12 +6,13 @@ use axum::extract::rejection::BytesRejection;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, put};
 use axum::Router;
 
 use super::avatar::MAX_AVATAR_BYTES;
 use super::countries::COUNTRIES;
 use super::input::ProfileBody;
+use super::serial::{self, SerialBody};
 use super::service;
 use super::views::{AvatarState, OwnerProfile, PublicProfile, TeamPick};
 use crate::auth::extractors::CurrentUser;
@@ -33,6 +34,7 @@ pub fn me_router() -> Router<AppState> {
     let limit = DefaultBodyLimit::max(MAX_AVATAR_BYTES);
     Router::new()
         .route("/profile", get(show).put(update))
+        .route("/serial", put(change_serial))
         .route(
             "/avatar",
             get(avatar).put(upload).delete(remove).layer(limit),
@@ -80,6 +82,16 @@ async fn update(
 ) -> Result<ApiResponse<OwnerProfile>, AppError> {
     Ok(ApiResponse::new(
         service::update_profile(&state.pool, user.id, body).await?,
+    ))
+}
+
+async fn change_serial(
+    user: CurrentUser,
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<SerialBody>,
+) -> Result<ApiResponse<OwnerProfile>, AppError> {
+    Ok(ApiResponse::new(
+        serial::change_serial(&state.pool, &state.login_limiter, user.id, body).await?,
     ))
 }
 

@@ -138,4 +138,23 @@ describe('profile store', () => {
     expect([s.me, s.publicProfile, s.error, s.saveError, s.avatarError]).toEqual([null, null, null, null, null])
     expect([s.countries, s.teams]).toEqual([[], []])
   })
+
+  it('changeSerial stores the returned profile and shows the new serial', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(ownerProfile({ serial: 'AAAA-BBBB-CCCC-DDDD-EEEE' }))))
+    const s = useProfileStore()
+    s.me = ownerProfile({ serial: null })
+    expect(await s.changeSerial({ serial: 'AAAA-BBBB', password: 'pw' })).toBe(true)
+    expect(s.me?.serial).toBe('AAAA-BBBB-CCCC-DDDD-EEEE')
+    expect(s.serialError).toBeNull()
+  })
+
+  it('changeSerial exposes the server detail and leaves the profile untouched on failure', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(problem(403, 'current password is incorrect')))
+    const s = useProfileStore()
+    s.me = ownerProfile({ serial: null })
+    expect(await s.changeSerial({ serial: 'AAAA-BBBB', password: 'bad' })).toBe(false)
+    expect(s.serialError).toBe('current password is incorrect')
+    expect(s.me?.serial).toBeNull()
+    expect(s.serialBusy).toBe(false)
+  })
 })

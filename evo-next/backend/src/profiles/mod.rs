@@ -5,6 +5,7 @@ pub mod countries;
 pub mod input;
 pub mod repo;
 pub mod routes;
+pub mod serial;
 pub mod service;
 pub mod six;
 pub mod stats;

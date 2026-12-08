@@ -92,6 +92,8 @@ pub struct OwnerProfile {
     pub country: String,
     pub fav_teams: [Option<TeamPick>; 2],
     pub avatar_url: Option<String>,
+    /// Owner-only: never add this to PublicProfile or any other member-visible shape.
+    pub serial: Option<String>,
     pub six_profiles: Vec<SixProfileView>,
     pub tournament_record: TournamentRecord,
     pub trophies: Trophies,

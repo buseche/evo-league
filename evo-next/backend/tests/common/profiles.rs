@@ -87,6 +87,11 @@ impl Ctx {
         let uri = format!("/api/players/{id}");
         send(&self.app, "GET", &uri, None, Some(&self.user)).await
     }
+
+    pub async fn public_player_as(&self, cookie: &str, id: i32) -> Reply {
+        let uri = format!("/api/players/{id}");
+        send(&self.app, "GET", &uri, None, Some(cookie)).await
+    }
 }
 
 pub fn keys(v: &Value) -> Vec<String> {

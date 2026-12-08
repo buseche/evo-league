@@ -71,6 +71,7 @@ async fn assemble(
             team_pick(pool, x.fav_team_2).await?,
         ],
         avatar_url: avatar_url(x.avatar_etag.as_deref()),
+        serial: p.serial.as_deref().map(super::serial::display),
         six_profiles: six::six_profiles(pool, id).await?,
         tournament_record: six::tournament_record(pool, id).await?,
         trophies: trophies::trophies(pool, id).await?,

@@ -72,6 +72,31 @@ pub async fn hash6_exists(pool: &MySqlPool, hash6: &str) -> Result<bool, sqlx::E
     Ok(row.is_some())
 }
 
+pub async fn hash6_owner(pool: &MySqlPool, hash6: &str) -> Result<Option<i32>, sqlx::Error> {
+    let row: Option<(i32,)> =
+        sqlx::query_as("SELECT player_id FROM weblm_players WHERE hash6 = ? LIMIT 1")
+            .bind(hash6)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+/// One UPDATE so serial6 and hash6 never disagree, even on non-transactional MyISAM.
+pub async fn update_serial(
+    pool: &MySqlPool,
+    player_id: i32,
+    serial6: &str,
+    hash6: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE weblm_players SET serial6 = ?, hash6 = ? WHERE player_id = ?")
+        .bind(serial6)
+        .bind(hash6)
+        .bind(player_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 /// Defaults for every other NOT NULL column come from the table definition; `versions` and
 /// `defaultversion` are 'H' (PES6) exactly as join.php stores them for PES6-only accounts.
 pub async fn insert_player(pool: &MySqlPool, p: &NewPlayer<'_>) -> Result<i32, sqlx::Error> {

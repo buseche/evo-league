@@ -55,6 +55,7 @@ async fn fresh_profile_has_the_full_private_shape() {
             "country",
             "favTeams",
             "avatarUrl",
+            "serial",
             "sixProfiles",
             "tournamentRecord",
             "trophies",

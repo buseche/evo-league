@@ -3,6 +3,7 @@ import { nextTick, onMounted, reactive, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import AvatarPanel from '@/components/AvatarPanel.vue'
 import SanctionBanner from '@/components/SanctionBanner.vue'
+import SerialPanel from '@/components/SerialPanel.vue'
 import SixProfilesTable from '@/components/SixProfilesTable.vue'
 import TeamSelect from '@/components/TeamSelect.vue'
 import TrophiesPanel from '@/components/TrophiesPanel.vue'
@@ -118,6 +119,7 @@ onMounted(async () => {
         </div>
         <div class="col-lg-4">
           <AvatarPanel />
+          <SerialPanel />
           <TrophiesPanel :trophies="me.trophies" />
         </div>
       </div>

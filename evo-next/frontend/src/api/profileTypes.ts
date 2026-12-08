@@ -57,8 +57,15 @@ export interface OwnerProfile extends PublicProfile {
   country: string
   favTeams: [TeamPick | null, TeamPick | null]
   avatarUrl: string | null
+  // Owner-only, formatted XXXX-XXXX-XXXX-XXXX-XXXX; null when none is stored.
+  serial: string | null
   trophies: Trophies
   sanction: Sanction | null
+}
+
+export interface SerialChange {
+  serial: string
+  password: string
 }
 
 // Full replace on the server: omitted fields are cleared.

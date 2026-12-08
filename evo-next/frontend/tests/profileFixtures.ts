@@ -24,6 +24,7 @@ export const ownerProfile = (over: Partial<OwnerProfile> = {}): OwnerProfile => 
   country: 'Chile',
   favTeams: [{ index: 0, name: 'Alpha', abbr: 'ALP' }, null],
   avatarUrl: null,
+  serial: 'ABCD-EFGH-IJKL-MNOP-QRST',
   trophies: { seasonMedals: [], tournamentTitles: [], awards: [] },
   sanction: null,
   ...over,

@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api/client'
 import * as api from '@/api/profiles'
-import type { OwnerProfile, ProfileUpdate, PublicProfile, TeamPick } from '@/api/profileTypes'
+import type { OwnerProfile, ProfileUpdate, PublicProfile, SerialChange, TeamPick } from '@/api/profileTypes'
 
 const messageOf = (e: unknown): string => (e instanceof ApiError ? e.detail : 'Error inesperado')
 
@@ -19,6 +19,8 @@ export const useProfileStore = defineStore('profile', () => {
   // Kept apart from `error` so a 422 renders next to the form instead of replacing the page.
   const saveError = ref<string | null>(null)
   const avatarError = ref<string | null>(null)
+  const serialBusy = ref(false)
+  const serialError = ref<string | null>(null)
 
   // Navigating between players can interleave requests; only the latest id may write state.
   let requestedId: number | null = null
@@ -71,9 +73,11 @@ export const useProfileStore = defineStore('profile', () => {
     loading.value = false
     saving.value = false
     avatarBusy.value = false
+    serialBusy.value = false
     error.value = null
     saveError.value = null
     avatarError.value = null
+    serialError.value = null
   }
 
   // Quiet on failure: without the list the selects still show the current picks.
@@ -115,6 +119,20 @@ export const useProfileStore = defineStore('profile', () => {
     }
   }
 
+  async function changeSerial(body: SerialChange): Promise<boolean> {
+    serialBusy.value = true
+    serialError.value = null
+    try {
+      me.value = await api.changeSerial(body)
+      return true
+    } catch (e) {
+      serialError.value = messageOf(e)
+      return false
+    } finally {
+      serialBusy.value = false
+    }
+  }
+
   // The server returns a versioned url, so the browser refetches instead of showing the old image.
   const uploadAvatar = (file: Blob) => changeAvatar(async () => (await api.uploadAvatar(file)).avatarUrl)
   const removeAvatar = () => changeAvatar(async () => {
@@ -122,5 +140,5 @@ export const useProfileStore = defineStore('profile', () => {
     return null
   })
 
-  return { publicProfile, notFound, me, countries, teams, loading, saving, avatarBusy, error, saveError, avatarError, loadPublic, loadMe, loadTeams, reset, save, uploadAvatar, removeAvatar }
+  return { publicProfile, notFound, me, countries, teams, loading, saving, avatarBusy, serialBusy, error, saveError, avatarError, serialError, loadPublic, loadMe, loadTeams, reset, save, changeSerial, uploadAvatar, removeAvatar }
 })

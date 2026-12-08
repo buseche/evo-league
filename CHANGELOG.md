@@ -16,6 +16,13 @@ a `0.1.0` antes de etiquetar.
 
 ### Added
 
+- Serial del juego editable por el propietario: `PUT /api/me/serial` con `{ "serial", "password" }`
+  agrega o reemplaza `serial6` y recalcula `hash6` (que mezcla serial, nombre y contrasena, por eso
+  exige la contrasena actual: 403 si no coincide, con el mismo limitador de intentos que el cambio
+  de contrasena; 422 si el serial es invalido; 409 si ese `hash6` ya pertenece a otro jugador).
+  `OwnerProfile` (solo `GET|PUT /api/me/profile`) suma `serial` (`XXXX-XXXX-XXXX-XXXX-XXXX`, `null` si
+  no hay): el propietario ve su propio serial; `PublicProfile` y las respuestas a otros miembros
+  nunca lo incluyen. El perfil propio del frontend muestra el serial y la seccion "Serial del juego".
 - Eliminatoria directa en la API de `evo-next` (migracion `0010`): `groupStage: false` al crear el
   torneo omite la fase de grupos; `POST .../draw` asigna la siembra (`random` o `seeded`) y
   construye el cuadro de 2 a 64 inscripciones, con byes para los mejores sembrados, ida y vuelta,

@@ -10,6 +10,7 @@ pub struct PersonalRow {
     pub message: String,
     pub nationality: String,
     pub country: String,
+    pub serial: Option<String>,
 }
 
 #[derive(Debug, Default, sqlx::FromRow)]
@@ -38,7 +39,8 @@ pub struct TeamRow {
 pub async fn find_personal(pool: &MySqlPool, id: i32) -> Result<Option<PersonalRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT CAST(player_id AS SIGNED) AS id, name, alias, message, nationality, \
-         COALESCE(country, '') AS country FROM weblm_players \
+         COALESCE(country, '') AS country, \
+         NULLIF(serial6, '') AS serial FROM weblm_players \
          WHERE player_id = ? AND approved = 'yes'",
     )
     .bind(id)

@@ -31,4 +31,12 @@ describe('profiles api', () => {
     await api.deleteAvatar()
     expect(f.mock.calls[1]?.[1]).toMatchObject({ method: 'DELETE' })
   })
+
+  it('PUTs the serial and password to /api/me/serial', async () => {
+    const f = vi.fn().mockResolvedValue(jsonResponse({}))
+    vi.stubGlobal('fetch', f)
+    await api.changeSerial({ serial: 'AAAA-BBBB', password: 'pw' })
+    expect(f.mock.calls[0]?.[0]).toBe('/api/me/serial')
+    expect(f.mock.calls[0]?.[1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ serial: 'AAAA-BBBB', password: 'pw' }) })
+  })
 })

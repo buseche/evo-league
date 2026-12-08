@@ -33,7 +33,7 @@ async function submit(): Promise<void> {
     <div class="card-header"><h3 class="card-title">Serial del juego</h3></div>
     <form class="card-body" novalidate data-test="serial-form" @submit.prevent="submit">
       <p class="mb-2" data-test="serial-status">
-        Estado: <strong>{{ me?.hasSerial ? 'Registrado' : 'No registrado' }}</strong>
+        Estado: <strong>{{ me?.serial ? `Registrado: ${me.serial}` : 'No registrado' }}</strong>
       </p>
       <div class="form-group">
         <label for="s-serial">Serial de PES6</label>
@@ -45,7 +45,7 @@ async function submit(): Promise<void> {
         <small class="form-text text-muted">Necesaria para recalcular el acceso al juego.</small>
       </div>
       <div v-if="localError || serialError" role="alert" class="alert alert-danger" data-test="serial-error">{{ localError ?? serialError }}</div>
-      <button type="submit" class="btn btn-primary" :disabled="serialBusy" data-test="serial-save">{{ me?.hasSerial ? 'Reemplazar serial' : 'Registrar serial' }}</button>
+      <button type="submit" class="btn btn-primary" :disabled="serialBusy" data-test="serial-save">{{ me?.serial ? 'Reemplazar serial' : 'Registrar serial' }}</button>
     </form>
   </div>
 </template>

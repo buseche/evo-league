@@ -46,12 +46,49 @@ async fn replaces_serial_and_hash6_and_never_echoes_it() {
     )
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    assert_eq!(r.body["data"]["hasSerial"], json!(true));
+    assert_eq!(r.body["data"]["serial"], json!(NEW_SERIAL));
     let (_, serial6, hash6) = stored(&c).await;
     assert_eq!(serial6, NEW_SERIAL.replace('-', ""));
     assert_eq!(hash6, compute_hash6(&serial6, &name, PASSWORD).unwrap());
-    let shown = format!("{}{}", r.body, c.get_me(&c.user).await);
-    assert!(!shown.contains(&serial6) && !shown.contains(NEW_SERIAL));
+    assert_eq!(c.get_me(&c.user).await["serial"], json!(NEW_SERIAL));
+}
+
+#[tokio::test]
+async fn serial_is_visible_to_its_owner_only() {
+    let Some(c) = ctx().await else { return };
+    let (other, other_cookie) = c.session_player().await;
+    // Every fixture player registers with the same serial, so give the viewer a different one.
+    sqlx::query("UPDATE weblm_players SET serial6 = 'QQQQWWWWEEEERRRRTTTT' WHERE player_id = ?")
+        .bind(other)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let raw = SERIAL.replace('-', "");
+    for body in [
+        c.public_player(c.user_id).await.body,
+        c.public_player_as(&other_cookie, c.user_id).await.body,
+        c.public_player(other).await.body,
+    ] {
+        let shown = body.to_string();
+        assert!(!shown.contains(&raw) && !shown.contains(SERIAL), "{shown}");
+    }
+    assert_eq!(
+        c.get_me(&other_cookie).await["serial"],
+        json!("QQQQ-WWWW-EEEE-RRRR-TTTT")
+    );
+    assert_eq!(c.get_me(&c.user).await["serial"], json!(SERIAL));
+}
+
+#[tokio::test]
+async fn error_responses_do_not_echo_the_serial() {
+    let Some(c) = ctx().await else { return };
+    let r = put(
+        &c,
+        Some(&c.user),
+        json!({"serial": NEW_SERIAL, "password": "nope-nope-1"}),
+    )
+    .await;
+    assert!(!r.body.to_string().contains("ZZZZ"));
 }
 
 #[tokio::test]
@@ -62,13 +99,13 @@ async fn adds_a_serial_to_a_legacy_account_and_is_idempotent() {
         .execute(&c.pool)
         .await
         .unwrap();
-    assert_eq!(c.get_me(&c.user).await["hasSerial"], json!(false));
+    assert_eq!(c.get_me(&c.user).await["serial"], json!(null));
     let body = json!({"serial": SERIAL, "password": PASSWORD});
     assert_eq!(
         put(&c, Some(&c.user), body.clone()).await.status,
         StatusCode::OK
     );
-    assert_eq!(c.get_me(&c.user).await["hasSerial"], json!(true));
+    assert_eq!(c.get_me(&c.user).await["serial"], json!(SERIAL));
     // Same serial again matches the caller's own hash6: not a conflict.
     assert_eq!(put(&c, Some(&c.user), body).await.status, StatusCode::OK);
 }

@@ -1,5 +1,5 @@
 //! Game serial replacement. hash6 mixes serial, name and password, so the password is required
-//! to recompute it; the serial itself is never returned by any response.
+//! to recompute it. The serial is shown only in the owner's own profile, never to other members.
 use serde::Deserialize;
 use sqlx::MySqlPool;
 
@@ -15,6 +15,19 @@ use crate::error::AppError;
 pub struct SerialBody {
     pub serial: String,
     pub password: String,
+}
+
+/// Groups of four, the way the game prints it. Anything that is not 20 ASCII characters is
+/// returned unchanged rather than guessed at.
+pub fn display(raw: &str) -> String {
+    if raw.len() != 20 || !raw.is_ascii() {
+        return raw.to_string();
+    }
+    raw.as_bytes()
+        .chunks(4)
+        .map(|c| String::from_utf8_lossy(c).into_owned())
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 /// Normalizes the serial before any password work so malformed input fails cheaply.
@@ -67,6 +80,12 @@ mod tests {
             serial: serial.into(),
             password: "pw".into(),
         }
+    }
+
+    #[test]
+    fn displays_five_groups_of_four() {
+        assert_eq!(display("ABCDEFGHIJKLMNOPQRST"), "ABCD-EFGH-IJKL-MNOP-QRST");
+        assert_eq!(display("short"), "short");
     }
 
     #[test]

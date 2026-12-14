@@ -54,6 +54,14 @@ export const useTournamentsStore = defineStore('tournaments', () => {
       list.value = list.value.filter((t) => t.id !== id)
     })
 
+  // Back to draft: the response is the draft detail; the list row follows without a refetch.
+  const reset = (id: number) =>
+    run(async () => {
+      const draft = await api.resetTournament(id)
+      detail.value = draft
+      list.value = list.value.map((t) => (t.id === id ? { ...t, status: draft.tournament.status } : t))
+    })
+
   // Entries and draw responses are not guaranteed to be a detail, so refetch.
   const saveEntries = (id: number, entries: EntryInput[]) =>
     run(async () => {
@@ -77,5 +85,5 @@ export const useTournamentsStore = defineStore('tournaments', () => {
       detail.value = await api.advanceTournament(id)
     })
 
-  return { list, detail, myTournaments, loading, error, loadList, loadDetail, loadMine, create, remove, saveEntries, draw, saveScore, advance }
+  return { list, detail, myTournaments, loading, error, loadList, loadDetail, loadMine, create, remove, reset, saveEntries, draw, saveScore, advance }
 })

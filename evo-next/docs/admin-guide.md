@@ -189,11 +189,13 @@ detalle. Se guarda en la tabla `evo_audit_log` y registra:
 | `member.warn` | Se advierte a un miembro | Motivo y duracion |
 | `member.ban_expired` | La tarea de expiracion restaura a un jugador | (ninguno; sin autor) |
 | `server.restart` | Se reinicia el servidor de juego desde Lobbies | (ninguno) |
+| `tournament.delete` | Se elimina un torneo (en cualquier estado) | `#id nombre (estado)` |
+| `tournament.reset` | Un torneo vuelve a borrador | `#id nombre (estado previo)` |
 | `setup.complete` | El asistente de configuracion crea el superadministrador (el autor y el objetivo son la cuenta creada) | (ninguno) |
 | `setup.default_admin_disabled` | El asistente desactiva la cuenta `Admin` de fabrica (autor: el nuevo administrador; objetivo: player 1) | (ninguno) |
 | `security.default_admin_disabled` | Un administrador usa el boton del banner de seguridad | (ninguno) |
 
-El detalle se corta a 500 caracteres. La interfaz traduce las acciones a etiquetas en espanol (por ejemplo `setup.complete` se ve como "Configuracion inicial completada"); si no conoce una, muestra la clave tal cual. No se registran los cambios de torneos, parches, lobbies ni marca, ni los
+El detalle se corta a 500 caracteres. La interfaz traduce las acciones a etiquetas en espanol (por ejemplo `setup.complete` se ve como "Configuracion inicial completada"); si no conoce una, muestra la clave tal cual. De los torneos solo se registran eliminar y volver a borrador; no se registran el resto de cambios de torneos, parches, lobbies ni marca, ni los
 inicios de sesion. La tabla no se poda sola (ver
 [operations.md](operations.md#retencion-del-registro-de-auditoria)).
 
@@ -264,6 +266,22 @@ En el panel, el formulario de alta ofrece `Eliminatorias directas` como formato:
 clasificados y fase final, y solo pide partidos por cruce, partidos de la final y tercer puesto. En
 la gestion del torneo el boton pasa a `Sortear cuadro` y lleva directo al cuadro; el aviso de
 tercer puesto con menos de 4 jugadores es orientativo y el rechazo (422) lo da el sorteo.
+
+**Eliminar y volver a borrador.** Desde la lista de torneos y desde la gestion de un torneo:
+
+- `DELETE /api/admin/tournaments/{id}` elimina el torneo en **cualquier estado** (204). En una
+  sola transaccion borra el torneo y, por `ON DELETE CASCADE`, sus inscripciones y todos sus
+  partidos (grupos, liguilla final, cruces, tercer puesto). Las tablas del servidor de juego
+  (`six_matches`, `six_matches_played`) no se tocan.
+- `POST /api/admin/tournaments/{id}/reset` ("Volver a borrador") borra todo lo que genero el
+  sorteo (partidos de todas las fases y sus enlaces con partidos del servidor de juego) y las
+  letras de grupo de las inscripciones, y devuelve el torneo a `draft` con el detalle como respuesta.
+  Se conservan la configuracion y las inscripciones (jugadores y equipos); el orden de siembra queda
+  como lo dejo el ultimo sorteo, asi que conviene revisar la lista antes de sortear otra vez.
+  Responde 409 si ya es borrador y 404 si no existe.
+
+Ambas requieren `tournaments.manage`, piden confirmacion en el panel (se pierden grupos, partidos y
+resultados) y quedan en la auditoria.
 
 Los jugadores ven los torneos en `/tournaments`: tabla unica en las ligas, liguilla final, cuadro con
 global y partidos de cada cruce, tercer puesto y podio.

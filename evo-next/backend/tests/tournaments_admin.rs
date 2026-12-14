@@ -20,6 +20,7 @@ async fn admin_routes_require_login_and_admin_role() {
             Some(json!({"name": "x", "numGroups": 2, "qualifiersPerGroup": 2, "groupLegs": 1})),
         ),
         ("DELETE", format!("/api/admin/tournaments/{tid}"), None),
+        ("POST", format!("/api/admin/tournaments/{tid}/reset"), None),
         (
             "PUT",
             format!("/api/admin/tournaments/{tid}/entries"),
@@ -196,7 +197,7 @@ async fn entries_replace_keep_order_and_validate() {
 }
 
 #[tokio::test]
-async fn delete_only_while_draft() {
+async fn delete_removes_a_draft_and_404s_on_unknown_ids() {
     let Some(c) = ctx().await else { return };
     let tid = c.create(2, 2, 1, None).await;
     let r = c
@@ -213,11 +214,4 @@ async fn delete_only_while_draft() {
         .admin_req("DELETE", &format!("/api/admin/tournaments/{tid}"), None)
         .await;
     assert_eq!(again.status, StatusCode::NOT_FOUND);
-
-    let (drawn, _) = c.drawn(4, 2, 1, 1).await;
-    let r = c
-        .admin_req("DELETE", &format!("/api/admin/tournaments/{drawn}"), None)
-        .await;
-    assert_eq!(r.status, StatusCode::CONFLICT);
-    assert_eq!(c.detail(drawn).await["tournament"]["status"], "groups");
 }

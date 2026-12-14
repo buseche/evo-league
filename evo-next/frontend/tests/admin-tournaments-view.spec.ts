@@ -161,36 +161,77 @@ describe('AdminTournamentsView form', () => {
     expect(w.find('[data-test="tournament-row"]').text()).toContain('Evo 2026')
   })
 
-  describe('delete', () => {
-    const draft = { ...detailFixture().tournament, status: 'draft' as const }
-    const setup = async () => {
-      const f = vi.fn().mockImplementation((_u: string, init?: RequestInit) =>
-        Promise.resolve(init?.method === 'DELETE' ? new Response(null, { status: 204 }) : jsonResponse([draft])))
+  describe('delete and reset', () => {
+    const statuses = ['draft', 'groups', 'final_league', 'knockout', 'finished'] as const
+    const row = (status: (typeof statuses)[number]) => ({ ...detailFixture().tournament, status })
+    const setup = async (status: (typeof statuses)[number] = 'draft') => {
+      let current = row(status)
+      const f = vi.fn().mockImplementation((u: string, init?: RequestInit) => {
+        if (init?.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }))
+        if (init?.method === 'POST' && u.endsWith('/reset')) {
+          current = row('draft')
+          return Promise.resolve(jsonResponse({ ...detailFixture(), tournament: current }))
+        }
+        return Promise.resolve(jsonResponse([current]))
+      })
       const w = await mountView(f)
-      const deletes = () => f.mock.calls.filter((c) => c[1]?.method === 'DELETE')
-      return { w, deletes }
+      const calls = (m: string) => f.mock.calls.filter((c) => c[1]?.method === m)
+      return { w, f, calls }
     }
-    const clickDelete = async (w: Awaited<ReturnType<typeof mountView>>) => {
-      await w.find('button.btn-outline-danger').trigger('click')
+    const click = async (w: Awaited<ReturnType<typeof mountView>>, sel: string) => {
+      await w.find(sel).trigger('click')
       await flushPromises()
     }
 
-    it('does not call the store when the confirm resolves false', async () => {
-      const { w, deletes } = await setup()
-      notify.confirm.mockResolvedValueOnce(false)
-      await clickDelete(w)
-      expect(deletes()).toHaveLength(0)
-      expect(notify.success).not.toHaveBeenCalled()
-      expect(w.findAll('[data-test="tournament-row"]')).toHaveLength(1)
+    it.each(statuses)('offers Eliminar for status %s', async (status) => {
+      const { w } = await setup(status)
+      expect(w.find('[data-test="delete"]').exists()).toBe(true)
     })
 
-    it('deletes and toasts when the confirm resolves true', async () => {
-      const { w, deletes } = await setup()
-      await clickDelete(w)
-      expect(notify.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true }))
-      expect(deletes()).toHaveLength(1)
+    it('offers Volver a borrador only for non-draft rows', async () => {
+      expect((await setup('draft')).w.find('[data-test="reset"]').exists()).toBe(false)
+      for (const status of statuses.slice(1)) {
+        const { w } = await setup(status)
+        expect(w.find('[data-test="reset"]').text()).toBe('Volver a borrador')
+      }
+    })
+
+    it('does not call the API when the confirm resolves false', async () => {
+      const { w, calls } = await setup('groups')
+      notify.confirm.mockResolvedValue(false)
+      await click(w, '[data-test="delete"]')
+      await click(w, '[data-test="reset"]')
+      expect(calls('DELETE')).toHaveLength(0)
+      expect(calls('POST')).toHaveLength(0)
+      expect(notify.success).not.toHaveBeenCalled()
+    })
+
+    it('deletes any status after a danger confirm that warns about the loss', async () => {
+      const { w, calls } = await setup('finished')
+      await click(w, '[data-test="delete"]')
+      expect(notify.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true, text: expect.stringContaining('grupos') }))
+      expect(calls('DELETE')).toHaveLength(1)
       expect(notify.success).toHaveBeenCalledWith('Torneo eliminado')
       expect(w.findAll('[data-test="tournament-row"]')).toHaveLength(0)
+    })
+
+    it('resets to draft after a danger confirm and refreshes the list', async () => {
+      const { w, calls, f } = await setup('knockout')
+      await click(w, '[data-test="reset"]')
+      expect(notify.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true, text: expect.stringContaining('resultados') }))
+      expect(calls('POST')[0]?.[0]).toBe('/api/admin/tournaments/7/reset')
+      expect(notify.success).toHaveBeenCalledWith('Torneo devuelto a borrador')
+      expect(f.mock.calls.filter((c) => c[0] === '/api/tournaments').length).toBeGreaterThanOrEqual(2)
+      expect(w.find('[data-test="reset"]').exists()).toBe(false)
+    })
+
+    it('shows the error and no toast when the reset fails', async () => {
+      const f = vi.fn().mockImplementation((_u: string, init?: RequestInit) =>
+        Promise.resolve(init?.method === 'POST' ? jsonResponse({ type: 'x', title: 'C', status: 409, detail: 'conflicto' }, 409) : jsonResponse([row('groups')])))
+      const w = await mountView(f)
+      await click(w, '[data-test="reset"]')
+      expect(w.find('[data-test="error"]').text()).toBe('conflicto')
+      expect(notify.success).not.toHaveBeenCalled()
     })
   })
 

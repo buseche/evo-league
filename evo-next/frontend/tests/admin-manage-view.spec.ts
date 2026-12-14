@@ -413,4 +413,76 @@ describe('AdminTournamentManageView', () => {
       expect(w.findAll('[data-test="panel-knockout"] [data-test="score-editor"]')).toHaveLength(1)
     })
   })
+
+  describe('delete and reset', () => {
+    const statuses = ['draft', 'groups', 'final_league', 'knockout', 'finished'] as const
+    const withStatus = (status: (typeof statuses)[number]) => {
+      const d = detailFixture()
+      d.tournament.status = status
+      return d
+    }
+    const methodCalls = (f: ReturnType<typeof vi.fn>, m: string) => f.mock.calls.filter((c) => c[1]?.method === m)
+
+    it.each(statuses)('offers delete for %s', async (status) => {
+      const w = await mountWith(withStatus(status))
+      expect(w.find('[data-test="delete-tournament"]').exists()).toBe(true)
+    })
+
+    it('offers reset only when not in draft', async () => {
+      expect((await mountWith(withStatus('draft'))).find('[data-test="reset-tournament"]').exists()).toBe(false)
+      for (const status of statuses.slice(1)) {
+        expect((await mountWith(withStatus(status))).find('[data-test="reset-tournament"]').text()).toBe('Volver a borrador')
+      }
+    })
+
+    it('reset confirms (danger), posts, toasts and shows the draft panel', async () => {
+      const draft = withStatus('draft')
+      draft.matches = []
+      const f = vi.fn().mockImplementation((_u: string, init?: RequestInit) =>
+        Promise.resolve(jsonResponse(init?.method === 'POST' ? draft : withStatus('knockout'))))
+      const w = await mountWith(withStatus('knockout'), f)
+      await w.find('[data-test="reset-tournament"]').trigger('click')
+      await flushPromises()
+      expect(notify.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true, text: expect.stringContaining('resultados') }))
+      expect(methodCalls(f, 'POST')[0]?.[0]).toBe('/api/admin/tournaments/7/reset')
+      expect(notify.success).toHaveBeenCalledWith('Torneo devuelto a borrador')
+      expect(w.find('[data-test="panel-draft"]').exists()).toBe(true)
+      expect(w.find('[data-test="reset-tournament"]').exists()).toBe(false)
+    })
+
+    it('reset does nothing when the confirm is rejected', async () => {
+      const f = vi.fn().mockResolvedValue(jsonResponse(withStatus('groups')))
+      const w = await mountWith(withStatus('groups'), f)
+      notify.confirm.mockResolvedValue(false)
+      await w.find('[data-test="reset-tournament"]').trigger('click')
+      await flushPromises()
+      expect(methodCalls(f, 'POST')).toHaveLength(0)
+    })
+
+    it('delete confirms (danger), calls DELETE, toasts and leaves for the list', async () => {
+      const f = vi.fn().mockImplementation((_u: string, init?: RequestInit) =>
+        Promise.resolve(init?.method === 'DELETE' ? new Response(null, { status: 204 }) : jsonResponse(withStatus('finished'))))
+      const w = await mountWith(withStatus('finished'), f)
+      const router = w.vm.$router
+      const push = vi.spyOn(router, 'push')
+      await w.find('[data-test="delete-tournament"]').trigger('click')
+      await flushPromises()
+      expect(notify.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true }))
+      expect(methodCalls(f, 'DELETE')[0]?.[0]).toBe('/api/admin/tournaments/7')
+      expect(notify.success).toHaveBeenCalledWith('Torneo eliminado')
+      expect(push).toHaveBeenCalledWith('/admin/tournaments')
+    })
+
+    it('delete failure shows the error and stays on the page', async () => {
+      const f = vi.fn().mockImplementation((_u: string, init?: RequestInit) =>
+        Promise.resolve(init?.method === 'DELETE' ? jsonResponse({ type: 'x', title: 'E', status: 500, detail: 'falló' }, 500) : jsonResponse(withStatus('groups'))))
+      const w = await mountWith(withStatus('groups'), f)
+      const push = vi.spyOn(w.vm.$router, 'push')
+      await w.find('[data-test="delete-tournament"]').trigger('click')
+      await flushPromises()
+      expect(w.find('[data-test="error"]').text()).toBe('falló')
+      expect(push).not.toHaveBeenCalled()
+      expect(notify.success).not.toHaveBeenCalled()
+    })
+  })
 })

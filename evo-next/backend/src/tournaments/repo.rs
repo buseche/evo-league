@@ -115,6 +115,17 @@ pub async fn delete_tournament(conn: &mut MySqlConnection, id: i64) -> Result<()
     Ok(())
 }
 
+pub async fn clear_group_labels(
+    conn: &mut MySqlConnection,
+    tournament_id: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE evo_tournament_entries SET group_label = NULL WHERE tournament_id = ?")
+        .bind(tournament_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 pub async fn set_status(
     conn: &mut MySqlConnection,
     id: i64,

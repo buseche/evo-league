@@ -27,6 +27,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'member.warn': 'Advertencia a miembro',
   'member.ban_expired': 'Baneo vencido (automático)',
   'server.restart': 'Reinicio del servidor',
+  'tournament.delete': 'Torneo eliminado',
+  'tournament.reset': 'Torneo devuelto a borrador',
   'setup.complete': 'Configuración inicial completada',
   'setup.default_admin_disabled': 'Cuenta Admin por defecto desactivada (asistente)',
   'security.default_admin_disabled': 'Cuenta Admin por defecto desactivada (panel de seguridad)',

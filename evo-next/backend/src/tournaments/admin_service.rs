@@ -13,6 +13,7 @@ use super::match_repo::{self, NewMatch};
 use super::repo::{self, NewTournament};
 use super::rows::{Status, TournamentRow};
 use super::views::{DetailView, TournamentView};
+use crate::audit;
 use crate::error::AppError;
 
 type Tx<'a> = Transaction<'a, sqlx::MySql>;
@@ -60,17 +61,52 @@ pub(super) async fn lock_in_status(
     Ok(t)
 }
 
-pub async fn delete(pool: &MySqlPool, id: i64) -> Result<(), AppError> {
+/// Locks the tournament in any status (404 if missing).
+async fn lock_any(tx: &mut Tx<'_>, id: i64) -> Result<TournamentRow, AppError> {
+    repo::lock_tournament(tx, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("tournament not found".into()))
+}
+
+/// Dependent rows go with it through the evo_ foreign keys (ON DELETE CASCADE); the Sixserver
+/// tables are only referenced by id, never deleted. The audit row is written in the same
+/// transaction so a failed audit cannot leave an unrecorded deletion.
+pub async fn delete(pool: &MySqlPool, admin_id: i32, id: i64) -> Result<(), AppError> {
     let mut tx = pool.begin().await?;
-    lock_in_status(
-        &mut tx,
-        id,
-        Status::Draft,
-        "only draft tournaments can be deleted",
-    )
-    .await?;
+    let t = lock_any(&mut tx, id).await?;
     repo::delete_tournament(&mut tx, id).await?;
+    audit_change(&mut tx, admin_id, "tournament.delete", &t).await?;
     tx.commit().await?;
+    Ok(())
+}
+
+/// Drops everything the draw generated (fixtures, ties, bracket, result links) but keeps the
+/// configuration and the entries, so the admin can adjust participants and draw again.
+pub async fn reset(pool: &MySqlPool, admin_id: i32, id: i64) -> Result<DetailView, AppError> {
+    let mut tx = pool.begin().await?;
+    let t = lock_any(&mut tx, id).await?;
+    if Status::parse(&t.status) == Some(Status::Draft) {
+        return Err(AppError::Conflict(
+            "the tournament is already a draft".into(),
+        ));
+    }
+    match_repo::delete_for_tournament(&mut tx, id).await?;
+    repo::clear_group_labels(&mut tx, id).await?;
+    repo::set_status(&mut tx, id, Status::Draft.as_str()).await?;
+    audit_change(&mut tx, admin_id, "tournament.reset", &t).await?;
+    let out = detail::load(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(out)
+}
+
+async fn audit_change(
+    tx: &mut Tx<'_>,
+    admin_id: i32,
+    action: &str,
+    t: &TournamentRow,
+) -> Result<(), AppError> {
+    let details = format!("#{} {} ({})", t.id, t.name, t.status);
+    audit::record(&mut **tx, Some(admin_id), action, None, Some(&details)).await?;
     Ok(())
 }
 

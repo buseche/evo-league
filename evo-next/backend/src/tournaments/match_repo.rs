@@ -155,3 +155,16 @@ pub async fn set_winner(
         .await?;
     Ok(())
 }
+
+/// Removes only evo_tournament_matches rows; six_match_id is a soft reference to the game
+/// server's tables, which stay untouched.
+pub async fn delete_for_tournament(
+    conn: &mut MySqlConnection,
+    tournament_id: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM evo_tournament_matches WHERE tournament_id = ?")
+        .bind(tournament_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}

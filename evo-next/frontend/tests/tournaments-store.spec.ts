@@ -43,6 +43,28 @@ describe('tournaments store', () => {
     expect(f.mock.calls[1]?.[1]).toMatchObject({ method: 'DELETE' })
   })
 
+  it('reset posts to /reset, replaces detail with the draft and updates the list row', async () => {
+    const draft = detailFixture()
+    draft.tournament.status = 'draft'
+    draft.matches = []
+    const f = vi.fn().mockResolvedValue(jsonResponse(draft))
+    vi.stubGlobal('fetch', f)
+    const s = useTournamentsStore()
+    s.list = [{ ...detailFixture().tournament }]
+    expect(await s.reset(7)).toBe(true)
+    expect(f.mock.calls[0]?.[0]).toBe('/api/admin/tournaments/7/reset')
+    expect(f.mock.calls[0]?.[1]).toMatchObject({ method: 'POST' })
+    expect(s.detail?.tournament.status).toBe('draft')
+    expect(s.list[0]?.status).toBe('draft')
+  })
+
+  it('reset reports failure and keeps the error message', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ type: 'x', title: 'C', status: 409, detail: 'ya es borrador' }, 409)))
+    const s = useTournamentsStore()
+    expect(await s.reset(7)).toBe(false)
+    expect(s.error).toBe('ya es borrador')
+  })
+
   it('saveScore replaces detail from the response', async () => {
     const updated = detailFixture({ champion: 1 })
     const f = vi.fn().mockResolvedValue(jsonResponse(updated))

@@ -27,6 +27,7 @@ pub fn router() -> Router<AppState> {
         .route("/players", get(players))
         .route("/tournaments", post(create))
         .route("/tournaments/{id}", axum::routing::delete(remove))
+        .route("/tournaments/{id}/reset", post(reset))
         .route("/tournaments/{id}/entries", put(entries))
         .route("/tournaments/{id}/draw", post(draw))
         .route("/tournaments/{id}/matches/{match_id}", put(score))
@@ -60,12 +61,22 @@ async fn create(
 }
 
 async fn remove(
-    _perm: Perm<TournamentsManage>,
+    perm: Perm<TournamentsManage>,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    admin_service::delete(&state.pool, parse_id(&id)?).await?;
+    admin_service::delete(&state.pool, perm.auth.player_id, parse_id(&id)?).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn reset(
+    perm: Perm<TournamentsManage>,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<ApiResponse<DetailView>, AppError> {
+    Ok(ApiResponse::new(
+        admin_service::reset(&state.pool, perm.auth.player_id, parse_id(&id)?).await?,
+    ))
 }
 
 async fn entries(

@@ -26,11 +26,24 @@ async function submit(form: TournamentFormInput): Promise<void> {
 async function onDelete(id: number): Promise<void> {
   const ok = await notify.confirm({
     title: 'Eliminar torneo',
-    text: 'Se eliminará este torneo borrador.',
+    text: 'Se eliminará el torneo completo: jugadores, grupos, partidos y resultados. Esta acción no se puede deshacer.',
     confirmText: 'Eliminar',
     danger: true,
   })
   if (ok && (await store.remove(id))) void notify.success('Torneo eliminado')
+}
+
+async function onReset(id: number): Promise<void> {
+  const ok = await notify.confirm({
+    title: 'Volver a borrador',
+    text: 'Se perderán los grupos, partidos y resultados del torneo. Se conservarán la configuración y los jugadores inscritos.',
+    confirmText: 'Volver a borrador',
+    danger: true,
+  })
+  if (ok && (await store.reset(id))) {
+    await store.loadList()
+    void notify.success('Torneo devuelto a borrador')
+  }
 }
 
 onMounted(() => {
@@ -65,7 +78,8 @@ onMounted(() => {
                 <td class="text-right">{{ t.entryCount }}</td>
                 <td class="text-right">
                   <RouterLink :to="`/admin/tournaments/${t.id}`" class="btn btn-sm btn-outline-primary">Gestionar</RouterLink>
-                  <button v-if="t.status === 'draft'" type="button" class="btn btn-sm btn-outline-danger ml-1" @click="onDelete(t.id)">Eliminar</button>
+                  <button v-if="t.status !== 'draft'" type="button" class="btn btn-sm btn-outline-warning ml-1" data-test="reset" @click="onReset(t.id)">Volver a borrador</button>
+                  <button type="button" class="btn btn-sm btn-outline-danger ml-1" data-test="delete" @click="onDelete(t.id)">Eliminar</button>
                 </td>
               </tr>
             </tbody>

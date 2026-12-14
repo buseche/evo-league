@@ -8,6 +8,7 @@ export const fetchMyTournaments = () => apiGet<MyTournament[]>('/api/me/tourname
 export const searchPlayers = (q: string) => apiGet<AdminPlayer[]>(`/api/admin/players?q=${encodeURIComponent(q)}`)
 export const createTournament = (body: NewTournament) => apiPost<TournamentSummary>('/api/admin/tournaments', body)
 export const deleteTournament = (id: number) => apiDelete<void>(`/api/admin/tournaments/${id}`)
+export const resetTournament = (id: number) => apiPost<TournamentDetail>(`/api/admin/tournaments/${id}/reset`)
 export const setEntries = (id: number, entries: EntryInput[]) =>
   apiPut<unknown>(`/api/admin/tournaments/${id}/entries`, { entries })
 export const drawTournament = (id: number, mode: 'random' | 'seeded') =>

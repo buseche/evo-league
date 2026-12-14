@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { fetchPatchTeams } from '@/api/patches'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import type { AdminPlayer, EntryInput, PatchTeam, ScorePayload, TournamentMatch } from '@/api/types'
 import KnockoutEditor from '@/components/KnockoutEditor.vue'
@@ -14,6 +14,7 @@ import { useTournamentsStore } from '@/stores/tournaments'
 import { entryNames, groupByRound } from '@/utils/tournament'
 
 const route = useRoute()
+const router = useRouter()
 const id = Number(route.params.id)
 const store = useTournamentsStore()
 const notify = useNotify()
@@ -102,6 +103,29 @@ async function onAdvance(): Promise<void> {
   if (await store.advance(id)) void notify.success(ADVANCED_TOAST[format])
 }
 
+async function onReset(): Promise<void> {
+  const ok = await notify.confirm({
+    title: 'Volver a borrador',
+    text: 'Se perderán los grupos, partidos y resultados del torneo. Se conservarán la configuración y los jugadores inscritos.',
+    confirmText: 'Volver a borrador',
+    danger: true,
+  })
+  if (ok && (await store.reset(id))) void notify.success('Torneo devuelto a borrador')
+}
+
+async function onDelete(): Promise<void> {
+  const ok = await notify.confirm({
+    title: 'Eliminar torneo',
+    text: 'Se eliminará el torneo completo: jugadores, grupos, partidos y resultados. Esta acción no se puede deshacer.',
+    confirmText: 'Eliminar',
+    danger: true,
+  })
+  if (ok && (await store.remove(id))) {
+    void notify.success('Torneo eliminado')
+    await router.push('/admin/tournaments')
+  }
+}
+
 onMounted(() => store.loadDetail(id))
 </script>
 
@@ -111,6 +135,10 @@ onMounted(() => store.loadDetail(id))
     <template v-if="t">
       <div class="d-flex align-items-center mb-3">
         <h4 class="mb-0 mr-2">{{ t.name }}</h4><StatusBadge :status="t.status" />
+        <div class="ml-auto">
+          <button v-if="t.status !== 'draft'" type="button" class="btn btn-sm btn-outline-warning mr-1" :disabled="loading" data-test="reset-tournament" @click="onReset">Volver a borrador</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" :disabled="loading" data-test="delete-tournament" @click="onDelete">Eliminar</button>
+        </div>
       </div>
 
       <div v-if="t.status === 'draft'" class="card" data-test="panel-draft">

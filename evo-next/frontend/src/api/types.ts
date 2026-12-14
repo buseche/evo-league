@@ -37,6 +37,22 @@ export interface PlayerProfile {
 
 export type MatchResult = 'W' | 'D' | 'L'
 
+// Raw Sixserver values; see utils/matchSettings.ts for which ones have a verified label.
+export interface MatchSettings {
+  durationSeconds: number
+  matchTime: number
+  timeLimit: number
+  pauses: number
+  condition: number
+  injuries: number
+  maxSubstitutions: number
+  extraTime: number
+  penalties: number
+  timeOfDay: number
+  season: number
+  weather: number
+}
+
 export interface MatchItem {
   id: number
   playedAt: string
@@ -54,6 +70,7 @@ export interface MatchItem {
   awayPlayers: string[]
   homeTeam: string | null
   awayTeam: string | null
+  settings: MatchSettings | null
 }
 
 export interface MatchPage {

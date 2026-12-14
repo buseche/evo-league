@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
-use super::repo::{MatchRow, ParticipantRow, TeamRow};
+use super::repo::{MatchRow, ParticipantRow, SettingsRow, TeamRow};
 use super::views::MatchItem;
 use crate::error::AppError;
 
@@ -115,6 +115,7 @@ pub fn assemble_items(
     rows: Vec<MatchRow>,
     participants: Vec<ParticipantRow>,
     teams: Vec<TeamRow>,
+    settings: Vec<SettingsRow>,
 ) -> Vec<MatchItem> {
     let mut players: HashMap<(i64, bool), Vec<String>> = HashMap::new();
     for p in participants {
@@ -126,6 +127,10 @@ pub fn assemble_items(
     let mut team_by_match: HashMap<i64, TeamRow> = HashMap::new();
     for t in teams {
         team_by_match.entry(t.match_id).or_insert(t);
+    }
+    let mut settings_by_match: HashMap<i64, SettingsRow> = HashMap::new();
+    for s in settings {
+        settings_by_match.entry(s.match_id).or_insert(s);
     }
     rows.into_iter()
         .map(|r| {
@@ -148,6 +153,7 @@ pub fn assemble_items(
                 away_players: players.get(&(r.id, false)).cloned().unwrap_or_default(),
                 home_team: team.and_then(|t| t.home_team.clone()),
                 away_team: team.and_then(|t| t.away_team.clone()),
+                settings: settings_by_match.get(&r.id).cloned().map(Into::into),
             }
         })
         .collect()
@@ -283,7 +289,7 @@ mod tests {
             home_team: Some("Arsenal".into()),
             away_team: None,
         }];
-        let items = assemble_items(rows, parts, teams);
+        let items = assemble_items(rows, parts, teams, vec![]);
         assert_eq!(items[0].home_players, vec!["a"]);
         assert_eq!(items[0].away_players, vec!["b"]);
         assert_eq!(items[0].home_team.as_deref(), Some("Arsenal"));
@@ -296,7 +302,7 @@ mod tests {
 
     #[test]
     fn item_serializes_camel_case() {
-        let item = assemble_items(vec![row(1, 1)], vec![], vec![]).remove(0);
+        let item = assemble_items(vec![row(1, 1)], vec![], vec![], vec![]).remove(0);
         let v = serde_json::to_value(&item).unwrap();
         for k in [
             "playedAt",
@@ -312,9 +318,61 @@ mod tests {
             "awayPlayers",
             "homeTeam",
             "awayTeam",
+            "settings",
         ] {
             assert!(v.get(k).is_some(), "missing {k}");
         }
         assert!(v["homeTeam"].is_null());
+        assert!(v["settings"].is_null());
+    }
+
+    fn settings(match_id: i64, duration: i64) -> SettingsRow {
+        SettingsRow {
+            match_id,
+            duration_seconds: duration,
+            match_time: 1,
+            time_limit: 2,
+            pauses: 3,
+            condition: 4,
+            injuries: 0,
+            max_substitutions: 6,
+            match_type_ex: 1,
+            match_type_pk: 0,
+            time_setting: 1,
+            season: 2,
+            weather: 3,
+        }
+    }
+
+    #[test]
+    fn assemble_attaches_settings_by_match_and_keeps_first() {
+        let rows = vec![row(2, 1), row(1, 1)];
+        let items = assemble_items(
+            rows,
+            vec![],
+            vec![],
+            vec![settings(2, 600), settings(2, 999)],
+        );
+        let s = items[0].settings.as_ref().expect("settings for match 2");
+        assert_eq!(s.duration_seconds, 600);
+        assert_eq!(s.max_substitutions, 6);
+        assert!(items[1].settings.is_none());
+        let v = serde_json::to_value(&items[0]).unwrap();
+        for k in [
+            "durationSeconds",
+            "matchTime",
+            "timeLimit",
+            "pauses",
+            "condition",
+            "injuries",
+            "maxSubstitutions",
+            "extraTime",
+            "penalties",
+            "timeOfDay",
+            "season",
+            "weather",
+        ] {
+            assert!(v["settings"].get(k).is_some(), "missing {k}");
+        }
     }
 }

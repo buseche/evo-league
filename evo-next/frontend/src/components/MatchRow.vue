@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { MatchItem } from '@/api/types'
 import { formatDate, formatSigned, signedClass } from '@/utils/format'
+import { settingsEntries } from '@/utils/matchSettings'
 import ResultBadge from './ResultBadge.vue'
 
 defineProps<{ match: MatchItem }>()
@@ -19,6 +20,15 @@ const side = (team: string | null, players: string[]) => team ?? (players.join('
       <div class="small text-muted">
         {{ match.homePlayers.join(', ') }} - {{ match.awayPlayers.join(', ') }}
       </div>
+      <details v-if="match.settings" class="small mt-1" data-test="match-settings">
+        <summary class="text-muted">Configuración del partido</summary>
+        <dl class="row mb-0 mt-1">
+          <template v-for="e in settingsEntries(match.settings)" :key="e.label">
+            <dt class="col-6 col-md-3 font-weight-normal text-muted">{{ e.label }}</dt>
+            <dd class="col-6 col-md-3 mb-1">{{ e.value }}</dd>
+          </template>
+        </dl>
+      </details>
     </td>
     <td class="text-center text-nowrap">{{ match.homeScore }} - {{ match.awayScore }}</td>
     <td class="text-center"><ResultBadge :result="match.result" /></td>

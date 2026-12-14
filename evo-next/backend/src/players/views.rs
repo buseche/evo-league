@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use super::repo::{ProfileRow, SummaryRow};
+use super::repo::{ProfileRow, SettingsRow, SummaryRow};
 use super::service::MatchResult;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -48,6 +48,44 @@ pub struct MatchItem {
     pub away_players: Vec<String>,
     pub home_team: Option<String>,
     pub away_team: Option<String>,
+    pub settings: Option<SettingsView>,
+}
+
+/// Raw Sixserver values; the UI owns the labels.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsView {
+    pub duration_seconds: i64,
+    pub match_time: i64,
+    pub time_limit: i64,
+    pub pauses: i64,
+    pub condition: i64,
+    pub injuries: i64,
+    pub max_substitutions: i64,
+    pub extra_time: i64,
+    pub penalties: i64,
+    pub time_of_day: i64,
+    pub season: i64,
+    pub weather: i64,
+}
+
+impl From<SettingsRow> for SettingsView {
+    fn from(r: SettingsRow) -> Self {
+        Self {
+            duration_seconds: r.duration_seconds,
+            match_time: r.match_time,
+            time_limit: r.time_limit,
+            pauses: r.pauses,
+            condition: r.condition,
+            injuries: r.injuries,
+            max_substitutions: r.max_substitutions,
+            extra_time: r.match_type_ex,
+            penalties: r.match_type_pk,
+            time_of_day: r.time_setting,
+            season: r.season,
+            weather: r.weather,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]

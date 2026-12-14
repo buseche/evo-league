@@ -42,7 +42,8 @@ async fn matches(
     let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
     let participants = repo::find_participants(&state.pool, &ids).await?;
     let teams = repo::find_team_names(&state.pool, &ids).await?;
-    let items = service::assemble_items(rows, participants, teams);
+    let settings = repo::find_match_settings(&state.pool, &ids).await?;
+    let items = service::assemble_items(rows, participants, teams, settings);
     Ok(ApiResponse::new(views::MatchPage { items, next_cursor }))
 }
 

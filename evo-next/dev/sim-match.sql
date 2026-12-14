@@ -7,4 +7,7 @@ SET @mid = LAST_INSERT_ID();
 INSERT INTO six_matches_played (match_id, profile_id, home, pointsDiff, ratingDiff) VALUES
   (@mid, @pa, 1, 0, 0),
   (@mid, @pb, 0, 0, 0);
+INSERT INTO six_matches_info (matchId, type, matchStart, duration, matchTime, timeLimit, numberOfPauses,
+  conditionSetting, injuries, maxNoOfSubstitutions, matchTypeEx, matchTypePk, timeSetting, season, weather)
+VALUES (@mid, 'F', NOW(), 600, 1, 0, 3, 2, 0, 6, 0, 0, 1, 1, 0);
 SELECT @mid AS match_id;

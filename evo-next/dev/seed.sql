@@ -49,6 +49,12 @@ BEGIN
   SELECT @dev_mid, sp.id, 1, dp, dp FROM six_profiles sp WHERE sp.name IN (h1, h2) AND sp.name <> '';
   INSERT INTO six_matches_played (match_id, profile_id, home, pointsDiff, ratingDiff)
   SELECT @dev_mid, sp.id, 0, -dp, -dp FROM six_profiles sp WHERE sp.name IN (a1, a2) AND sp.name <> '';
+  -- Oldest match has no info row, to exercise the UI without settings.
+  IF days_ago < 21 THEN
+    INSERT INTO six_matches_info (matchId, type, matchStart, duration, matchTime, timeLimit, numberOfPauses,
+      conditionSetting, injuries, maxNoOfSubstitutions, matchTypeEx, matchTypePk, timeSetting, season, weather)
+    VALUES (@dev_mid, 'F', DATE_SUB(NOW(), INTERVAL days_ago DAY), 300 + 60 * MOD(@dev_mid, 5), MOD(@dev_mid, 6), 0, 3, 2, 0, 6, 0, 0, 1, 1, 0);
+  END IF;
 END//
 
 CREATE PROCEDURE dev_seed_all()

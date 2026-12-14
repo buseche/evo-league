@@ -18,6 +18,7 @@ export function match(id: number, over: Partial<MatchItem> = {}): MatchItem {
     awayPlayers: ['rival'],
     homeTeam: 'Brasil',
     awayTeam: 'Chile',
+    settings: null,
     ...over,
   }
 }

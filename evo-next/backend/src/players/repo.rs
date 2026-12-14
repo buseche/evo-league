@@ -45,6 +45,25 @@ pub struct TeamRow {
     pub away_team: Option<String>,
 }
 
+/// Final ('F') settings snapshot of a match as Sixserver recorded it. Values stay raw: the
+/// server stores them as tinyint and only some enumerations are known.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct SettingsRow {
+    pub match_id: i64,
+    pub duration_seconds: i64,
+    pub match_time: i64,
+    pub time_limit: i64,
+    pub pauses: i64,
+    pub condition: i64,
+    pub injuries: i64,
+    pub max_substitutions: i64,
+    pub match_type_ex: i64,
+    pub match_type_pk: i64,
+    pub time_setting: i64,
+    pub season: i64,
+    pub weather: i64,
+}
+
 #[derive(Debug, Default, sqlx::FromRow)]
 pub struct SummaryRow {
     pub played: i64,
@@ -135,6 +154,31 @@ pub async fn find_team_names(
          LEFT JOIN six_teams st2 ON st2.patchId = sp2.id AND st2.sixTeamId = sm.team_id_away \
          LEFT JOIN weblm_teams wt2 ON wt2.ID = st2.ladderTeamId \
          WHERE sm.id IN (",
+    );
+    push_id_list(&mut qb, match_ids);
+    qb.push(")");
+    qb.build_query_as().fetch_all(pool).await
+}
+
+/// Only 'F' rows: 'U' snapshots are taken mid-game and may never be finalized. The table has
+/// no unique key, so callers must treat the result as "first row per match wins".
+pub async fn find_match_settings(
+    pool: &MySqlPool,
+    match_ids: &[i64],
+) -> Result<Vec<SettingsRow>, sqlx::Error> {
+    if match_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut qb: QueryBuilder<MySql> = QueryBuilder::new(
+        "SELECT CAST(matchId AS SIGNED) AS match_id, CAST(duration AS SIGNED) AS duration_seconds, \
+         CAST(matchTime AS SIGNED) AS match_time, CAST(timeLimit AS SIGNED) AS time_limit, \
+         CAST(numberOfPauses AS SIGNED) AS pauses, CAST(conditionSetting AS SIGNED) AS `condition`, \
+         CAST(injuries AS SIGNED) AS injuries, \
+         CAST(maxNoOfSubstitutions AS SIGNED) AS max_substitutions, \
+         CAST(matchTypeEx AS SIGNED) AS match_type_ex, CAST(matchTypePk AS SIGNED) AS match_type_pk, \
+         CAST(timeSetting AS SIGNED) AS time_setting, CAST(season AS SIGNED) AS season, \
+         CAST(weather AS SIGNED) AS weather \
+         FROM six_matches_info WHERE type = 'F' AND matchId IN (",
     );
     push_id_list(&mut qb, match_ids);
     qb.push(")");

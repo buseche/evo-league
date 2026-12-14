@@ -20,6 +20,13 @@ const PATCH_SELECT: &str = "SELECT CAST(p.id AS SIGNED) AS id, p.name AS name, \
        AS player_count \
      FROM evo_patches p";
 
+const TEAM_SELECT: &str = "SELECT CAST(team_index AS SIGNED) AS team_index, name, abbr, \
+     CAST(kind AS CHAR) AS kind, CAST(renamed AS SIGNED) AS renamed, \
+     (SELECT CAST(e.etag AS CHAR) FROM evo_patch_emblems e \
+       WHERE e.patch_id = evo_patch_teams.patch_id \
+       AND e.team_index = evo_patch_teams.team_index) AS emblem_etag \
+     FROM evo_patch_teams";
+
 pub async fn list_patches(conn: &mut MySqlConnection) -> Result<Vec<PatchRow>, sqlx::Error> {
     sqlx::query_as(&format!("{PATCH_SELECT} ORDER BY p.id DESC"))
         .fetch_all(conn)
@@ -169,11 +176,9 @@ pub async fn list_teams(
     conn: &mut MySqlConnection,
     patch_id: i64,
 ) -> Result<Vec<TeamRow>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT CAST(team_index AS SIGNED) AS team_index, name, abbr, CAST(kind AS CHAR) AS kind, \
-         CAST(renamed AS SIGNED) AS renamed \
-         FROM evo_patch_teams WHERE patch_id = ? ORDER BY kind, team_index",
-    )
+    sqlx::query_as(&format!(
+        "{TEAM_SELECT} WHERE patch_id = ? ORDER BY kind, team_index"
+    ))
     .bind(patch_id)
     .fetch_all(conn)
     .await
@@ -251,11 +256,9 @@ pub async fn find_team(
     patch_id: i64,
     index: i64,
 ) -> Result<Option<TeamRow>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT CAST(team_index AS SIGNED) AS team_index, name, abbr, CAST(kind AS CHAR) AS kind, \
-         CAST(renamed AS SIGNED) AS renamed \
-         FROM evo_patch_teams WHERE patch_id = ? AND team_index = ?",
-    )
+    sqlx::query_as(&format!(
+        "{TEAM_SELECT} WHERE patch_id = ? AND team_index = ?"
+    ))
     .bind(patch_id)
     .bind(index)
     .fetch_optional(conn)

@@ -146,10 +146,12 @@ pub async fn list_entries(
     sqlx::query_as(
         "SELECT CAST(e.id AS SIGNED) AS id, CAST(e.player_id AS SIGNED) AS player_id, \
          p.name AS player_name, e.group_label AS group_label, CAST(e.seed AS SIGNED) AS seed, \
-         CAST(e.team_index AS SIGNED) AS team_index, pt.name AS team_name \
+         CAST(e.team_index AS SIGNED) AS team_index, pt.name AS team_name, \
+         CAST(em.etag AS CHAR) AS emblem_version \
          FROM evo_tournament_entries e JOIN weblm_players p ON p.player_id = e.player_id \
          JOIN evo_tournaments t ON t.id = e.tournament_id \
          LEFT JOIN evo_patch_teams pt ON pt.patch_id = t.patch_id AND pt.team_index = e.team_index \
+         LEFT JOIN evo_patch_emblems em ON em.patch_id = t.patch_id AND em.team_index = e.team_index \
          WHERE e.tournament_id = ? ORDER BY e.seed IS NULL, e.seed, e.id",
     )
     .bind(tournament_id)

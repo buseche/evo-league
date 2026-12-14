@@ -25,6 +25,7 @@ byteorder = "1"
 # Client for Sixserver's admin API (http or https with a self-signed cert). ring-based rustls
 # and no default features keep the tree small (no aws-lc, no native OpenSSL).
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

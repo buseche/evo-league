@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import StandingsTable from '@/components/StandingsTable.vue'
+import FixtureList from '@/components/FixtureList.vue'
+import { entryEmblems } from '@/utils/tournament'
 import BracketView from '@/components/BracketView.vue'
 import ScoreEditor from '@/components/ScoreEditor.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
@@ -187,5 +189,35 @@ describe('StatusBadge', () => {
   it('labels the final league phase', () => {
     const w = mount(StatusBadge, { props: { status: 'final_league' } })
     expect(w.text()).toBe('Liguilla final')
+  })
+})
+
+describe('emblems in tournament views', () => {
+  const emblems = { 1: { patchId: 9, teamIndex: 3, version: 'abc' } }
+  const teams = { 1: 'Boca' }
+
+  it('StandingsTable shows the emblem only for entries that have one', () => {
+    const rows = [1, 2].map((i) => standing(i, i))
+    const w = mount(StandingsTable, { props: { rows, names, teams, emblems, qualifiers: 1 } })
+    const trs = w.findAll('[data-test="standing-row"]')
+    expect(trs[0]?.find('img').attributes('src')).toBe('/api/patches/9/teams/3/emblem?v=abc')
+    expect(trs[0]?.find('img').attributes('alt')).toBe('Escudo de Boca')
+    expect(trs[1]?.find('img').exists()).toBe(false)
+  })
+
+  it('FixtureList and BracketView render emblems when provided and none otherwise', () => {
+    const m = tMatch(1, { stage: 'knockout', round: 1, slot: 1, homeEntryId: 1, awayEntryId: 2, status: 'played', homeScore: 1, awayScore: 0, winnerEntryId: 1 })
+    const fx = mount(FixtureList, { props: { matches: [m], names, teams, emblems } })
+    expect(fx.findAll('img')).toHaveLength(1)
+    const br = mount(BracketView, { props: { ties: [tie([m])], names, teams, emblems } })
+    expect(br.findAll('img')).toHaveLength(1)
+    const bare = mount(BracketView, { props: { ties: [tie([m])], names } })
+    expect(bare.find('img').exists()).toBe(false)
+  })
+
+  it('entryEmblems needs a patch and a versioned team', () => {
+    const e = { id: 1, playerId: 1, playerName: 'a', groupLabel: null, seed: null, teamIndex: 3, teamName: 'B', emblemVersion: 'v' }
+    expect(entryEmblems(9, [e, { ...e, id: 2, emblemVersion: null }, { ...e, id: 3, teamIndex: null }])).toEqual({ 1: { patchId: 9, teamIndex: 3, version: 'v' } })
+    expect(entryEmblems(null, [e])).toEqual({})
   })
 })

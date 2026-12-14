@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { StandingRow } from '@/api/types'
 import { nameOf } from '@/utils/tournament'
+import type { EmblemRef } from '@/utils/emblem'
+import Emblem from './Emblem.vue'
 import PlayerLink from './PlayerLink.vue'
 
-defineProps<{ rows: StandingRow[]; names: Record<number, string>; qualifiers: number; teams?: Record<number, string>; playerIds?: Record<number, number> }>()
+defineProps<{ rows: StandingRow[]; names: Record<number, string>; qualifiers: number; teams?: Record<number, string>; playerIds?: Record<number, number>; emblems?: Record<number, EmblemRef> }>()
 </script>
 
 <template>
@@ -25,6 +27,7 @@ defineProps<{ rows: StandingRow[]; names: Record<number, string>; qualifiers: nu
         >
           <td>{{ r.position }}</td>
           <td>
+            <Emblem v-if="emblems?.[r.entryId]" :patch-id="emblems[r.entryId]!.patchId" :team-index="emblems[r.entryId]!.teamIndex" :version="emblems[r.entryId]!.version" :name="teams?.[r.entryId] ?? ''" :size="18" class="mr-1" />
             <PlayerLink :name="nameOf(names, r.entryId)" :player-id="playerIds?.[r.entryId]" />
             <small v-if="teams?.[r.entryId]" class="text-muted" data-test="team-name">({{ teams[r.entryId] }})</small>
           </td>

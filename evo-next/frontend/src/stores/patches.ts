@@ -63,6 +63,16 @@ export const usePatchesStore = defineStore('patches', () => {
     })
   }
 
+  // Unlike loadTeams this ignores the cache: emblem imports change the rows server-side.
+  async function refreshTeams(patchId: number): Promise<void> {
+    try {
+      const teams = await api.fetchPatchTeams(patchId)
+      teamsByPatch.value = { ...teamsByPatch.value, [patchId]: Array.isArray(teams) ? teams : [] }
+    } catch (e) {
+      error.value = e instanceof ApiError ? e.detail : 'Error inesperado'
+    }
+  }
+
   async function renameTeam(patchId: number, index: number, payload: PatchTeamRename): Promise<boolean> {
     savingTeam.value = true
     teamError.value = null
@@ -87,5 +97,5 @@ export const usePatchesStore = defineStore('patches', () => {
     preview.value = null
   }
 
-  return { list, preview, loading, error, teamsByPatch, teamError, savingTeam, load, loadTeams, renameTeam, clearTeamError, runPreview, importFile, remove, clearPreview }
+  return { list, preview, loading, error, teamsByPatch, teamError, savingTeam, load, loadTeams, refreshTeams, renameTeam, clearTeamError, runPreview, importFile, remove, clearPreview }
 })

@@ -14,7 +14,11 @@ describe('AppFooter', () => {
       expect(ike.attributes()).toMatchObject({ href: 'https://github.com/IkeC/evo-league', target: '_blank', rel: 'noopener noreferrer' })
       expect(bucket.text()).toBe('Bucketcode')
       expect(ike.text()).toBe('IkeC')
-      expect(w.findAll('a')).toHaveLength(2)
+      expect(w.findAll('a')).toHaveLength(3)
+      // football-logos.cc requires its credit wherever the emblems are shown.
+      const credit = w.find('[data-test="link-emblems"]')
+      expect(credit.attributes()).toMatchObject({ href: 'https://football-logos.cc', target: '_blank', rel: 'noopener noreferrer' })
+      expect(w.text()).toContain('Emblemas: football-logos.cc')
     })
   }
 

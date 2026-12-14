@@ -191,6 +191,8 @@ detalle. Se guarda en la tabla `evo_audit_log` y registra:
 | `server.restart` | Se reinicia el servidor de juego desde Lobbies | (ninguno) |
 | `tournament.delete` | Se elimina un torneo (en cualquier estado) | `#id nombre (estado)` |
 | `tournament.reset` | Un torneo vuelve a borrador | `#id nombre (estado previo)` |
+| `patch.emblems_import` | Se confirma una importacion de emblemas | `patch=ID stored=N failed=M` |
+| `patch.emblem_delete` | Se quita el emblema de un equipo | `patch=ID team=INDICE` |
 | `setup.complete` | El asistente de configuracion crea el superadministrador (el autor y el objetivo son la cuenta creada) | (ninguno) |
 | `setup.default_admin_disabled` | El asistente desactiva la cuenta `Admin` de fabrica (autor: el nuevo administrador; objetivo: player 1) | (ninguno) |
 | `security.default_admin_disabled` | Un administrador usa el boton del banner de seguridad | (ninguno) |
@@ -338,6 +340,41 @@ Formatos:
 
 En un torneo con parche, cada inscripcion puede llevar un `teamIndex` del parche. El servidor
 rechaza un indice que no exista en el parche ("patch does not exist" o equipo inexistente).
+
+## Emblemas de equipos (importar desde football-logos.cc)
+
+Parches > Equipos > **Importar emblemas**. Los emblemas se ven solo en la web (listas de equipos,
+clasificaciones, partidos y cuadros de torneos con parche); **no** se escriben en el option file.
+Requiere el permiso `patches.manage`.
+
+1. **Propuestas.** El servidor descarga una vez al dia el indice de football-logos.cc (su mapa de
+   sitio de imagenes) y lo guarda en memoria. Para cada equipo sin emblema propone hasta 3
+   candidatos por nombre (sin acentos, mayusculas ni palabras como FC/CF/Club/Deportivo; las
+   selecciones solo se comparan con paginas "national team").
+2. **Revision (obligatoria).** La tabla muestra el logo propuesto, el porcentaje de coincidencia y
+   un selector de candidato. Solo se marcan por defecto las coincidencias de 85% o mas; revisa el
+   resto a mano. Los equipos sin candidatos no se listan.
+3. **Guardar.** Al confirmar, el servidor descarga cada imagen (PNG, maximo 2 MB, con pausa entre
+   descargas) y la guarda en nuestra base de datos; no se enlaza a la web de origen. Las
+   importaciones largas se envian por tandas de 25. Cada equipo informa su resultado.
+4. **Quitar.** El boton de imagen de cada fila elimina el emblema (para volver a importarlo, quitalo
+   y repite). Reimportar el parche conserva los emblemas por indice de equipo.
+
+Seguridad: solo se descarga de `https://football-logos.cc` y `https://assets.football-logos.cc`,
+sin seguir redirecciones fuera de esos hosts; se valida que el archivo sea un PNG.
+
+### Licencia y credito
+
+Los logos pertenecen a sus clubes. football-logos.cc los permite solo para uso informativo,
+editorial o de aficionados, **no comercial** (no para productos comerciales, promocion o marca, ni
+para sugerir afiliacion). **Todo uso exige el credito "Source: football-logos.cc"**: la web lo
+muestra como "Emblemas: football-logos.cc" en el pie y en el dialogo de importacion; no lo
+quites. Los logos editados o redimensionados tambien lo requieren. Si el sitio se usa con fines
+comerciales, no uses esta funcion.
+
+Limitaciones: las coincidencias por nombre pueden fallar con nombres inventados o muy distintos
+(hay que revisarlas), el indice solo cubre lo que football-logos.cc publica, y los partidos del
+historial de jugadores (solo traen el nombre del equipo, sin indice) no muestran emblema.
 
 ## Lobbies
 

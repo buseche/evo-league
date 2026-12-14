@@ -124,6 +124,7 @@ mod tests {
             seed: None,
             team_index: None,
             team_name: None,
+            emblem_version: None,
         }
     }
 

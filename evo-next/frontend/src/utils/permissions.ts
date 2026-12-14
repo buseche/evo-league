@@ -29,6 +29,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'server.restart': 'Reinicio del servidor',
   'tournament.delete': 'Torneo eliminado',
   'tournament.reset': 'Torneo devuelto a borrador',
+  'patch.emblems_import': 'Emblemas de parche importados',
+  'patch.emblem_delete': 'Emblema de parche quitado',
   'setup.complete': 'Configuración inicial completada',
   'setup.default_admin_disabled': 'Cuenta Admin por defecto desactivada (asistente)',
   'security.default_admin_disabled': 'Cuenta Admin por defecto desactivada (panel de seguridad)',

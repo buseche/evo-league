@@ -60,6 +60,8 @@ pub struct EntryView {
     pub seed: Option<i64>,
     pub team_index: Option<i64>,
     pub team_name: Option<String>,
+    /// Set when the entry's team has an emblem; the image is at /api/patches/{patchId}/teams/{teamIndex}/emblem.
+    pub emblem_version: Option<String>,
 }
 
 impl From<EntryRow> for EntryView {
@@ -72,6 +74,7 @@ impl From<EntryRow> for EntryView {
             seed: r.seed,
             team_index: r.team_index,
             team_name: r.team_name,
+            emblem_version: r.emblem_version,
         }
     }
 }

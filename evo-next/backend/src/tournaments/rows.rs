@@ -47,6 +47,7 @@ pub struct EntryRow {
     pub seed: Option<i64>,
     pub team_index: Option<i64>,
     pub team_name: Option<String>,
+    pub emblem_version: Option<String>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]

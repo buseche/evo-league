@@ -37,6 +37,11 @@ pub struct TeamView {
     pub abbr: String,
     pub kind: String,
     pub renamed: bool,
+    #[serde(rename = "hasEmblem")]
+    pub has_emblem: bool,
+    /// Content hash, appended to the image URL so browsers refetch a replaced emblem.
+    #[serde(rename = "emblemVersion")]
+    pub emblem_version: Option<String>,
 }
 
 impl From<TeamRow> for TeamView {
@@ -47,6 +52,8 @@ impl From<TeamRow> for TeamView {
             abbr: r.abbr,
             kind: r.kind,
             renamed: r.renamed != 0,
+            has_emblem: r.emblem_etag.is_some(),
+            emblem_version: r.emblem_etag,
         }
     }
 }
@@ -66,6 +73,8 @@ impl From<&ParsedTeam> for TeamView {
             abbr: t.abbr.clone(),
             kind: kind_str(t.kind).to_string(),
             renamed: false,
+            has_emblem: false,
+            emblem_version: None,
         }
     }
 }

@@ -120,7 +120,7 @@ struct RenameBody {
 }
 
 /// Team indexes start at 0, unlike row ids; unparseable ones are a 404 like missing teams.
-fn parse_index(raw: &str) -> Result<i64, AppError> {
+pub fn parse_index(raw: &str) -> Result<i64, AppError> {
     raw.parse::<i64>()
         .ok()
         .filter(|v| *v >= 0)

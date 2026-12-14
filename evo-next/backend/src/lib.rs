@@ -4,6 +4,7 @@ pub mod auth;
 pub mod branding;
 pub mod config;
 pub mod db;
+pub mod emblems;
 pub mod envelope;
 pub mod error;
 pub mod guide;

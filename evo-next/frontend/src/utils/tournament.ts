@@ -1,3 +1,4 @@
+import type { EmblemRef } from '@/utils/emblem'
 import type { TournamentEntry, TournamentMatch, TournamentStatus, TournamentTie } from '@/api/types'
 
 export const STATUS_LABEL: Record<TournamentStatus, string> = {
@@ -15,6 +16,16 @@ export function entryNames(entries: TournamentEntry[]): Record<number, string> {
 // Only entries with a team appear, so the UI can skip the suffix by key lookup.
 export function entryTeams(entries: TournamentEntry[]): Record<number, string> {
   return Object.fromEntries(entries.filter((e) => e.teamName).map((e) => [e.id, e.teamName as string]))
+}
+
+// Only entries whose team has an emblem; needs the tournament's patch to address the image.
+export function entryEmblems(patchId: number | null, entries: TournamentEntry[]): Record<number, EmblemRef> {
+  if (patchId === null) return {}
+  const out: Record<number, EmblemRef> = {}
+  for (const e of entries) {
+    if (e.teamIndex !== null && e.emblemVersion) out[e.id] = { patchId, teamIndex: e.teamIndex, version: e.emblemVersion }
+  }
+  return out
 }
 
 export function entryPlayerIds(entries: TournamentEntry[]): Record<number, number> {

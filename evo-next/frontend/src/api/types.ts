@@ -119,6 +119,8 @@ export interface TournamentEntry {
   seed: number | null
   teamIndex: number | null
   teamName: string | null
+  // Content hash of the team's emblem; null when it has none.
+  emblemVersion: string | null
 }
 
 export interface TournamentMatch {
@@ -229,6 +231,8 @@ export interface PatchTeam {
   abbr: string
   kind: TeamKind
   renamed: boolean
+  hasEmblem: boolean
+  emblemVersion: string | null
 }
 
 export interface PatchTeamRename {
@@ -349,4 +353,36 @@ export interface Guide {
 export interface GuideImageResult {
   id: number
   url: string
+}
+
+export interface EmblemCandidate {
+  name: string
+  sourcePageUrl: string
+  previewUrl: string
+  score: number
+}
+
+export interface EmblemProposal {
+  teamIndex: number
+  name: string
+  abbr: string
+  kind: TeamKind
+  candidates: EmblemCandidate[]
+}
+
+export interface EmblemImportItem {
+  teamIndex: number
+  sourcePageUrl: string
+}
+
+export interface EmblemImportResult {
+  teamIndex: number
+  stored: boolean
+  reason: string | null
+}
+
+export interface EmblemImportSummary {
+  stored: number
+  failed: number
+  results: EmblemImportResult[]
 }

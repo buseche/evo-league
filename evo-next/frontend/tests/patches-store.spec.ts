@@ -9,7 +9,7 @@ export const patch = (id: number, over: Partial<PatchSummary> = {}): PatchSummar
 })
 const previewData: PatchPreview = {
   format: 'csv', teamCount: 2, playerCount: 40,
-  teams: [{ index: 0, name: 'Brasil', abbr: 'BRA', kind: 'national', renamed: false }],
+  teams: [{ index: 0, name: 'Brasil', abbr: 'BRA', kind: 'national', renamed: false, hasEmblem: false, emblemVersion: null }],
   warnings: ['dup'],
 }
 const bytes = new Uint8Array([1]).buffer
@@ -68,7 +68,7 @@ describe('patches store', () => {
   })
 
   describe('teams', () => {
-    const team = (index: number, over: Partial<PatchTeam> = {}): PatchTeam => ({ index, name: `T${index}`, abbr: `A${index}`, kind: 'club', renamed: false, ...over })
+    const team = (index: number, over: Partial<PatchTeam> = {}): PatchTeam => ({ index, name: `T${index}`, abbr: `A${index}`, kind: 'club', renamed: false, hasEmblem: false, emblemVersion: null, ...over })
 
     it('loadTeams fetches once per patch and caches the rows', async () => {
       const f = vi.fn().mockResolvedValue(jsonResponse([team(0), team(1)]))

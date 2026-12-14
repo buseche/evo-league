@@ -19,7 +19,7 @@ const hrefs = (w: ReturnType<typeof mount>) => w.findAll('a').map((a) => a.attri
 
 describe('entryPlayerIds', () => {
   it('maps entry ids to player ids', () => {
-    expect(entryPlayerIds([{ id: 1, playerId: 101, playerName: 'a', groupLabel: null, seed: null, teamIndex: null, teamName: null }])).toEqual({ 1: 101 })
+    expect(entryPlayerIds([{ id: 1, playerId: 101, playerName: 'a', groupLabel: null, seed: null, teamIndex: null, teamName: null, emblemVersion: null }])).toEqual({ 1: 101 })
   })
 })
 

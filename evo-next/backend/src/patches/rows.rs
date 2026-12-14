@@ -17,6 +17,7 @@ pub struct TeamRow {
     pub abbr: String,
     pub kind: String,
     pub renamed: i64,
+    pub emblem_etag: Option<String>,
 }
 
 /// A manual rename that a re-import must not overwrite.

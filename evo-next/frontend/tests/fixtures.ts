@@ -62,7 +62,7 @@ export function standing(entryId: number, position: number, over: Partial<Standi
 export function detailFixture(over: Partial<TournamentDetail> = {}): TournamentDetail {
   const base: TournamentDetail = {
     tournament: { id: 7, name: 'Copa Evo', status: 'knockout', numGroups: 1, qualifiersPerGroup: 2, groupLegs: 1, startsAt: null, entryCount: 4, patchId: null, patchName: null, finalFormat: 'knockout', knockoutLegs: 1, finalLegs: 1, finalLeagueLegs: 1, thirdPlace: false, groupStage: true },
-    entries: [1, 2, 3, 4].map((i) => ({ id: i, playerId: 100 + i, playerName: `P${i}`, groupLabel: 'A', seed: i, teamIndex: null, teamName: null })),
+    entries: [1, 2, 3, 4].map((i) => ({ id: i, playerId: 100 + i, playerName: `P${i}`, groupLabel: 'A', seed: i, teamIndex: null, teamName: null, emblemVersion: null })),
     matches: [
       tMatch(1, { homeScore: 2, awayScore: 1, winnerEntryId: 1, status: 'played', source: 'auto' }),
       tMatch(2, { homeEntryId: 3, awayEntryId: 4, slot: 2 }),

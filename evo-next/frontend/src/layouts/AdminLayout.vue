@@ -34,6 +34,7 @@ const ADMIN_ENTRIES: Array<{ to: string; icon: string; label: string; permission
   { to: '/admin/patches', icon: 'fa-file-import', label: 'Parches', permission: 'patches.manage' },
   { to: '/admin/lobbies', icon: 'fa-door-open', label: 'Lobbies', permission: 'lobbies.manage' },
   { to: '/admin/branding', icon: 'fa-paint-brush', label: 'Marca', permission: 'branding.manage' },
+  { to: '/admin/guide', icon: 'fa-book', label: 'Guía', permission: 'guide.manage' },
   { to: '/admin/members', icon: 'fa-users', label: 'Miembros', permission: ['players.approve', 'players.ban'] },
   { to: '/admin/roles', icon: 'fa-user-shield', label: 'Roles', permission: 'roles.manage' },
   { to: '/admin/audit', icon: 'fa-history', label: 'Auditoría', permission: 'roles.manage' },
@@ -100,6 +101,11 @@ async function onLogout(): Promise<void> {
             <li class="nav-item">
               <RouterLink to="/me/profile" class="nav-link" active-class="active" @click="closeOverlay">
                 <i class="nav-icon fas fa-id-card" /><p>Mi perfil</p>
+              </RouterLink>
+            </li>
+            <li class="nav-item">
+              <RouterLink to="/guide" class="nav-link" active-class="active" @click="closeOverlay">
+                <i class="nav-icon fas fa-question-circle" /><p>Cómo jugar</p>
               </RouterLink>
             </li>
             <li v-if="adminEntries.length" class="nav-header" data-test="admin-header">ADMIN</li>

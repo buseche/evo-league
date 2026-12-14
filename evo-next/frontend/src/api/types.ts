@@ -322,3 +322,14 @@ export interface SecurityStatus {
   defaultAdminActive: boolean
   sixserverAdminPasswordDefault: boolean
 }
+
+export interface Guide {
+  title: string
+  body: string
+  updatedAt: string | null
+}
+
+export interface GuideImageResult {
+  id: number
+  url: string
+}

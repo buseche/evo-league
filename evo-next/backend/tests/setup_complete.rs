@@ -50,7 +50,7 @@ async fn happy_path_creates_a_logged_in_super_admin_and_retires_the_stock_accoun
     let d = &r.body["data"];
     assert_eq!(d["name"], "Boss");
     assert_eq!(d["roles"], json!(["admin"]));
-    assert_eq!(d["permissions"].as_array().unwrap().len(), 8);
+    assert_eq!(d["permissions"].as_array().unwrap().len(), 9);
     let id = d["id"].as_i64().unwrap() as i32;
     let cookie = r.cookie_pair();
     let me = iso
@@ -62,7 +62,7 @@ async fn happy_path_creates_a_logged_in_super_admin_and_retires_the_stock_accoun
     assert_eq!(login.status, StatusCode::OK);
     assert_eq!(
         login.body["data"]["permissions"].as_array().unwrap().len(),
-        8
+        9
     );
     let old = iso.login("Admin", "changeme").await;
     assert_eq!(old.status, StatusCode::FORBIDDEN);

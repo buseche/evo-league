@@ -72,7 +72,7 @@ mod tests {
     fn catalog_is_complete_and_sorted() {
         let c = catalog();
         assert_eq!(c.roles.len(), 3);
-        assert_eq!(c.permissions.len(), 8);
+        assert_eq!(c.permissions.len(), 9);
         let org = c.roles.iter().find(|r| r.key == "organizer").unwrap();
         assert_eq!(
             org.permissions,

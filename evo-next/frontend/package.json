@@ -29,6 +29,8 @@
     "@fortawesome/fontawesome-free": "^5.15.4",
     "admin-lte": "^3.2.0",
     "bootstrap": "^4.6.2",
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.1",
     "overlayscrollbars": "^1.13.3",
     "pinia": "^4.1.0",
     "sweetalert2": "^11.26.26",

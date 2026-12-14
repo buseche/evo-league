@@ -63,10 +63,18 @@ describe.each([
   })
 })
 
+describe('AdminLayout guide link', () => {
+  it('links "Cómo jugar" for every signed-in user', async () => {
+    const w = await mountWith(AdminLayout, noLogo, [])
+    const link = w.findAll('a').find((a) => a.text().includes('Cómo jugar'))
+    expect(link?.attributes('href')).toBe('/guide')
+  })
+})
+
 describe('AdminLayout sidebar', () => {
-  const ALL = ['tournaments.manage', 'patches.manage', 'lobbies.manage', 'server.restart', 'branding.manage', 'players.approve', 'players.ban', 'roles.manage']
+  const ALL = ['tournaments.manage', 'patches.manage', 'lobbies.manage', 'server.restart', 'branding.manage', 'guide.manage', 'players.approve', 'players.ban', 'roles.manage']
   const hrefs = (w: Awaited<ReturnType<typeof mountWith>>) => w.findAll('a').map((a) => a.attributes('href'))
-  const ADMIN_HREFS = ['/admin/tournaments', '/admin/patches', '/admin/lobbies', '/admin/branding', '/admin/members', '/admin/roles', '/admin/audit']
+  const ADMIN_HREFS = ['/admin/tournaments', '/admin/patches', '/admin/lobbies', '/admin/branding', '/admin/guide', '/admin/members', '/admin/roles', '/admin/audit']
 
   it('shows every entry and the section header with all permissions', async () => {
     const w = await mountWith(AdminLayout, noLogo, ALL)
@@ -83,6 +91,7 @@ describe('AdminLayout sidebar', () => {
 
   it.each([
     [['branding.manage'], ['/admin/branding']],
+    [['guide.manage'], ['/admin/guide']],
     [['players.ban'], ['/admin/members']],
     [['players.approve', 'players.ban'], ['/admin/members']],
     [['roles.manage'], ['/admin/roles', '/admin/audit']],

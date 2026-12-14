@@ -56,13 +56,14 @@ describe('router guards', () => {
   })
 
   describe('permission matrix', () => {
-    const ALL = ['tournaments.manage', 'patches.manage', 'lobbies.manage', 'server.restart', 'branding.manage', 'players.approve', 'players.ban', 'roles.manage']
+    const ALL = ['tournaments.manage', 'patches.manage', 'lobbies.manage', 'server.restart', 'branding.manage', 'guide.manage', 'players.approve', 'players.ban', 'roles.manage']
     const routes: Array<[string, string, string[]]> = [
       ['/admin/tournaments', 'admin-tournaments', ['tournaments.manage']],
       ['/admin/tournaments/5', 'admin-tournament', ['tournaments.manage']],
       ['/admin/patches', 'admin-patches', ['patches.manage']],
       ['/admin/lobbies', 'admin-lobbies', ['lobbies.manage']],
       ['/admin/branding', 'admin-branding', ['branding.manage']],
+      ['/admin/guide', 'admin-guide', ['guide.manage']],
       ['/admin/members', 'admin-members', ['players.approve', 'players.ban']],
       ['/admin/roles', 'admin-roles', ['roles.manage']],
       ['/admin/audit', 'admin-audit', ['roles.manage']],

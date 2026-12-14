@@ -4,6 +4,7 @@ export const PERMISSIONS = [
   'lobbies.manage',
   'server.restart',
   'branding.manage',
+  'guide.manage',
   'players.approve',
   'players.ban',
   'roles.manage',

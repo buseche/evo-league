@@ -38,6 +38,7 @@ markers! {
     PlayersApprove => PlayersApprove,
     PlayersBan => PlayersBan,
     RolesManage => RolesManage,
+    GuideManage => GuideManage,
 }
 
 impl<P: PermissionMarker> FromRequestParts<AppState> for Perm<P> {

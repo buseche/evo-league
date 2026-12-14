@@ -6,6 +6,7 @@ pub mod config;
 pub mod db;
 pub mod envelope;
 pub mod error;
+pub mod guide;
 pub mod json;
 pub mod lobbies;
 pub mod members;

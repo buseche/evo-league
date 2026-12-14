@@ -24,6 +24,7 @@ concedan las banderas legacy.
 | `players.approve` | si | si | no |
 | `players.ban` | si | si | no |
 | `roles.manage` | si | no | no |
+| `guide.manage` | si | no | no |
 
 Que habilita cada permiso en la interfaz (entradas del menu lateral):
 
@@ -37,6 +38,7 @@ Que habilita cada permiso en la interfaz (entradas del menu lateral):
 | `players.approve` | Miembros: pestanas con pendientes, aprobar y rechazar; insignia con el numero de pendientes en el menu |
 | `players.ban` | Miembros: banear, desbanear, advertir e Historial de cada miembro |
 | `roles.manage` | Roles (`/admin/roles`) y Auditoria (`/admin/audit`) |
+| `guide.manage` | Guia (`/admin/guide`: editor de la pagina Como jugar y subida de imagenes) |
 
 La entrada Miembros aparece con `players.approve` **o** `players.ban`; cada boton exige su propio
 permiso. Un moderador con solo `players.ban` (por la bandera legacy) ve la lista pero no los botones

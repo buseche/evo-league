@@ -29,12 +29,14 @@ pub fn api_router() -> Router<AppState> {
         .nest("/server", crate::server::router())
         .nest("/setup", crate::setup::router())
         .nest("/branding", crate::branding::public_router())
+        .nest("/guide", crate::guide::public_router())
         .nest(
             "/admin",
             crate::tournaments::admin_routes::router()
                 .merge(crate::patches::router())
                 .merge(crate::lobbies::router())
                 .merge(crate::branding::admin_router())
+                .merge(crate::guide::admin_router())
                 .merge(crate::access::router())
                 .merge(crate::members::router())
                 .merge(crate::setup::security_router()),

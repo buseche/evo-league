@@ -50,6 +50,14 @@ fn endpoints() -> Vec<Endpoint> {
             StatusCode::UNPROCESSABLE_ENTITY,
         ),
         ep("roles", "GET", "/api/admin/roles", None, StatusCode::OK),
+        // Permitted callers reach body validation (422) because the title is empty.
+        ep(
+            "guide",
+            "PUT",
+            "/api/admin/guide",
+            Some(json!({"title": "", "body": ""})),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
     ]
 }
 
@@ -123,6 +131,7 @@ async fn forbidden_wins_over_body_and_id_validation() {
 fn me_shape(persona: Persona) -> (bool, Vec<&'static str>, Vec<&'static str>) {
     let all = vec![
         "branding.manage",
+        "guide.manage",
         "lobbies.manage",
         "patches.manage",
         "players.approve",

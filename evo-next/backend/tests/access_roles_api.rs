@@ -63,7 +63,7 @@ async fn catalogue_lists_roles_and_permissions_in_spanish() {
         d["roles"][2]["permissions"],
         json!(["patches.manage", "tournaments.manage"])
     );
-    assert_eq!(d["permissions"].as_array().unwrap().len(), 8);
+    assert_eq!(d["permissions"].as_array().unwrap().len(), 9);
     assert!(d["permissions"][0]["label"].is_string());
 }
 

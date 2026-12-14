@@ -10,10 +10,11 @@ pub enum Permission {
     PlayersApprove,
     PlayersBan,
     RolesManage,
+    GuideManage,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 8] = [
+    pub const ALL: [Permission; 9] = [
         Self::TournamentsManage,
         Self::PatchesManage,
         Self::LobbiesManage,
@@ -22,6 +23,7 @@ impl Permission {
         Self::PlayersApprove,
         Self::PlayersBan,
         Self::RolesManage,
+        Self::GuideManage,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -34,6 +36,7 @@ impl Permission {
             Self::PlayersApprove => "players.approve",
             Self::PlayersBan => "players.ban",
             Self::RolesManage => "roles.manage",
+            Self::GuideManage => "guide.manage",
         }
     }
 
@@ -52,6 +55,7 @@ impl Permission {
             Self::PlayersApprove => "Aprobar jugadores",
             Self::PlayersBan => "Banear jugadores",
             Self::RolesManage => "Gestionar roles",
+            Self::GuideManage => "Gestionar la guia Como jugar",
         }
     }
 }

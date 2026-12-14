@@ -90,6 +90,7 @@ async fn detail_has_the_contract_shape() {
     assert_eq!(
         keys(&d["entries"][0]),
         vec![
+            "emblemVersion",
             "groupLabel",
             "id",
             "playerId",
